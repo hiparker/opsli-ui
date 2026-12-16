@@ -1,0 +1,20 @@
+{
+  "name": "opsli-antd",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "antd": "6",
+    "dayjs": "1.11.23",
+    "@opsli/business": "workspace:*",
+    "@opsli/shared": "workspace:*",
+    "@opsli/api": "workspace:*",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "lucide-react": "0.577.0"
+  }
+}

@@ -1,0 +1,399 @@
+.antd {
+  --radius: 8px;
+  --side: 240px;
+  --nav: #0f172a;
+  --nav-text: #94a3b8;
+  --nav-active: #ffffff;
+  --nav-bg: linear-gradient(90deg, var(--brand), color-mix(in srgb, var(--brand) 78%, #38bdf8));
+}
+
+body.antd.dark {
+  --nav: #090e18;
+  --nav-text: #8fa2bc;
+}
+
+.antd .sidebar {
+  background:
+    radial-gradient(circle at 20% 0%, color-mix(in srgb, var(--brand) 22%, transparent), transparent 44%),
+    var(--nav);
+  border-right-color: rgba(255, 255, 255, 0.06);
+}
+
+.antd .sidebar .brand {
+  color: #ffffff;
+}
+
+.antd .sidebar .nav-search {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+}
+
+.antd .sidebar .nav-search:focus-within {
+  border-color: var(--brand);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.antd .sidebar nav a[aria-current]::before {
+  display: none;
+}
+
+.antd .sidebar nav a[aria-current] {
+  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--brand) 68%, transparent);
+}
+
+.antd .sidebar .nav-menu-host {
+  height: auto;
+  overflow: visible;
+  padding: 0;
+}
+
+.antd .sidebar .ant-menu-dark {
+  background: transparent;
+  font-size: 14px;
+}
+
+.antd .sidebar .ant-menu-inline {
+  height: auto;
+  overflow: visible;
+  border-inline-end: 0 !important;
+}
+
+.antd .sidebar .ant-menu-inline .ant-menu-item,
+.antd .sidebar .ant-menu-inline .ant-menu-submenu-title {
+  height: 40px;
+  min-height: 40px;
+  line-height: 40px;
+  margin-block: 2px;
+  margin-inline: 0;
+  width: 100%;
+  padding-inline: 12px !important;
+  border-radius: var(--radius);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.antd .sidebar .ant-menu-item a,
+.antd .sidebar .nav-menu-host a,
+.antd .sidebar .nav-menu-host a:hover,
+.antd .sidebar .nav-menu-host a[aria-current] {
+  color: inherit;
+  font-weight: inherit;
+  text-decoration: none;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  min-height: 0 !important;
+  border-radius: 0 !important;
+}
+
+.antd .sidebar .ant-menu-sub.ant-menu-inline {
+  background: transparent !important;
+  margin-left: 18px;
+  padding-left: 10px;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.antd .sidebar .ant-menu-sub .ant-menu-item {
+  height: 36px;
+  min-height: 36px;
+  line-height: 36px;
+  font-size: 13.5px;
+  padding-inline: 12px !important;
+}
+
+.antd .sidebar .ant-menu-item-selected {
+  background: var(--nav-bg);
+  color: var(--nav-active);
+  font-weight: 500;
+  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--brand) 68%, transparent);
+}
+
+.antd .sidebar .ant-menu-item:has([data-selected='true']) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 55%, #ffffff);
+}
+
+.antd .horizontal .sidebar .nav-menu-host {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: visible;
+  padding: 0;
+}
+
+.antd .horizontal .sidebar .ant-menu-horizontal {
+  background: transparent;
+  border-bottom: 0;
+  line-height: 38px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.antd .horizontal .sidebar .ant-menu-horizontal > .ant-menu-item,
+.antd .horizontal .sidebar .ant-menu-horizontal > .ant-menu-submenu {
+  width: auto;
+  height: 38px;
+  line-height: 38px;
+  padding-inline: 12px !important;
+  margin: 0 !important;
+  border-radius: var(--radius);
+  display: inline-flex;
+  align-items: center;
+}
+
+.antd .horizontal .sidebar .ant-menu-horizontal > .ant-menu-submenu > .ant-menu-submenu-title {
+  height: 38px;
+  line-height: 38px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.antd .horizontal .sidebar .ant-menu-horizontal > .ant-menu-item::after,
+.antd .horizontal .sidebar .ant-menu-horizontal > .ant-menu-submenu::after {
+  display: none;
+}
+
+.antd .sidebar .ant-menu-submenu-popup .ant-menu {
+  border-radius: 10px;
+  padding: 6px;
+  box-shadow: var(--float);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.antd .opsli-tabs.tabs {
+  padding: 0;
+  overflow: visible;
+}
+
+.antd .opsli-tabs.tabs > div {
+  padding: 0;
+  gap: 0;
+  height: 100%;
+  overflow: visible;
+}
+
+.antd .opsli-tabs .ant-tabs-nav {
+  margin: 0 !important;
+  height: 38px;
+  width: 100%;
+}
+
+.antd .opsli-tabs .ant-tabs-nav::before {
+  display: none;
+}
+
+.antd .opsli-tabs .ant-tabs-content-holder {
+  display: none;
+}
+
+.antd .opsli-tabs .ant-tabs-tab {
+  padding: 0 12px !important;
+  margin: 0 2px 0 0 !important;
+  height: 38px;
+  font-size: 13.5px;
+  color: var(--sub);
+  background: transparent;
+  border: 0 !important;
+  border-radius: 0;
+  outline: none !important;
+  box-shadow: none !important;
+  transition:
+    color var(--fast),
+    background-color var(--fast);
+}
+
+.antd .opsli-tabs .ant-tabs-tab-btn,
+.antd .opsli-tabs .ant-tabs-tab-btn:focus,
+.antd .opsli-tabs .ant-tabs-tab-btn:focus-visible,
+.antd .opsli-tabs .ant-tabs-tab:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.antd .opsli-tabs .ant-tabs-tab:hover,
+.antd .opsli-tabs .ant-tabs-tab:focus-visible {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.antd .opsli-tabs .ant-tabs-tab-active,
+.antd .opsli-tabs .ant-tabs-tab-active:hover,
+.antd .opsli-tabs .ant-tabs-tab-active:focus-visible {
+  background: transparent;
+}
+
+.antd .opsli-tabs .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: var(--brand) !important;
+  font-weight: 500;
+}
+
+.antd .opsli-tabs .ant-tabs-ink-bar {
+  height: 2px;
+  background: var(--brand);
+  border-radius: 999px;
+}
+
+.antd .ant-picker,
+.antd .ant-input-number {
+  border-radius: var(--radius);
+  transition:
+    border-color var(--fast),
+    background-color var(--fast),
+    box-shadow var(--fast);
+}
+
+.antd .ant-picker-dropdown .ant-picker-panel-container {
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  box-shadow: var(--float);
+}
+
+.antd .ant-alert {
+  border-radius: 8px;
+  padding: 9px 14px;
+  font-size: 13px;
+}
+
+.antd .ant-tag {
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.antd .sidebar small {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+.antd .board {
+  border-color: color-mix(in srgb, var(--line) 72%, transparent);
+  box-shadow: var(--shadow-sm);
+}
+
+.antd .ant-btn-link {
+  padding: 0 6px;
+}
+
+.antd .ant-btn-primary:not(:disabled) {
+  box-shadow: 0 4px 12px -3px color-mix(in srgb, var(--brand) 42%, transparent);
+}
+
+.antd .ant-table-cell {
+  padding-block: 13px !important;
+}
+
+.antd .ant-modal-content {
+  border-radius: 14px;
+  box-shadow: var(--float);
+}
+
+.antd .ant-modal-mask,
+.antd .ant-drawer-mask {
+  backdrop-filter: blur(4px);
+}
+
+.antd .panel-content {
+  padding: 8px 2px;
+}
+
+.antd .query {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.antd .actions {
+  margin-bottom: 14px;
+}
+
+.antd .heading h1 {
+  font-size: var(--title);
+}
+
+.antd .pro-list > .filters {
+  margin-bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.antd .pro-list .filters form {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  flex: 1 1 480px;
+}
+
+.antd .brief .fields label:nth-child(n + 4) {
+  display: none;
+}
+
+.antd .pro-list .actions {
+  margin: 0 0 16px;
+  gap: 16px;
+}
+
+.antd .pro-list .actions strong {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.antd .pro-list .actions strong span {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.antd .pro-login .form-wrap {
+  background: var(--bg);
+}
+
+.antd .pro-login form {
+  width: min(444px, 100%);
+  padding: 36px 38px;
+  background: var(--paper);
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-md);
+}
+
+.antd .pro-login h1 {
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  .antd .pro-login form {
+    padding: 24px 18px;
+  }
+  .antd .pro-login .segments {
+    gap: 4px;
+  }
+}
+
+/* Let the whole sheet move, keeping the body free of nested scrollbars. */
+.antd .ant-drawer.opsli-drawer {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+.antd .opsli-drawer .ant-drawer-mask {
+  position: fixed;
+}
+.antd .opsli-drawer .ant-drawer-content-wrapper {
+  bottom: auto;
+  min-height: 100%;
+  height: auto;
+  display: flex;
+}
+.antd .opsli-drawer :is(.ant-drawer-section, .ant-drawer-content, .ant-drawer-body) {
+  overflow: visible;
+  height: auto;
+  min-width: 0;
+  width: 100%;
+}
+.antd .opsli-drawer .ant-drawer-body {
+  flex: 1 0 auto;
+}
