@@ -155,11 +155,11 @@
               <td>sass版本</td>
               <td>{{ devDependencies["sass"] }}</td>
               <td>mockjs版本</td>
-              <td>{{ devDependencies["mockjs"] }}</td>
+              <td>{{ dependencies["mockjs"] }}</td>
             </tr>
             <tr>
-              <td>zx-layouts版本</td>
-              <td>{{ dependencies["zx-layouts"] }}</td>
+              <td>echarts版本</td>
+              <td>{{ dependencies["echarts"] }}</td>
               <td>lodash版本</td>
               <td>{{ dependencies["lodash"] }}</td>
             </tr>
@@ -176,25 +176,25 @@
           <table class="table">
             <tr>
               <td style="width: 25%">jdk版本</td>
-              <td style="width: 25%">22</td>
+              <td style="width: 25%">25</td>
               <td style="width: 25%">springboot版本</td>
-              <td style="width: 25%">3.4.6</td>
+              <td style="width: 25%">4.2.0</td>
             </tr>
             <tr>
               <td>mybatis-plus版本</td>
-              <td>3.5.12</td>
+              <td>3.5.19</td>
               <td>pagehelper版本</td>
-              <td>2.1.0</td>
+              <td>6.1.1</td>
             </tr>
             <tr>
               <td>druid版本</td>
-              <td>1.1.25</td>
+              <td>1.2.28</td>
               <td>dynamic版本</td>
-              <td>4.3.1</td>
+              <td>4.6.0</td>
             </tr>
             <tr>
               <td>fastjson版本</td>
-              <td>1.2.83</td>
+              <td>1.2.84</td>
               <td>transmittable版本</td>
               <td>2.14.5</td>
             </tr>
@@ -208,13 +208,13 @@
               <td>captcha版本</td>
               <td>1.6.2</td>
               <td>guava版本</td>
-              <td>33.4.8-jre</td>
+              <td>33.8.0-jre</td>
             </tr>
             <tr>
               <td>enjoy版本</td>
               <td>5.2.2</td>
               <td>caffeine版本</td>
-              <td>3.1.8</td>
+              <td>3.3.1</td>
             </tr>
           </table>
         </el-card>
@@ -458,6 +458,14 @@
           {
             href: "https://www.elastic.org.cn/",
             title: "Elastic 开源社区"
+          },
+          {
+            href: "https://arco.design",
+            title: "Arco Design"
+          },
+          {
+            href: "https://ant.design/index-cn",
+            title: "Ant Design"
           },
         ],
         //其他信息
@@ -1581,6 +1589,30 @@
           {
             content: "发布2.2.1",
             timestamp: "2025-06-08",
+          },
+          {
+            content: "后端：升级 JDK 25 与 Spring Boot 4.2.0，适配 MyBatis-Plus 3.5.19、PageHelper 6.1.1、Druid 1.2.28",
+            timestamp: "2026-12-15",
+          },
+          {
+            content: "后端：合入安全加固（修复多处越权访问、启用 BlockAttackInnerInterceptor 防全表更新/删除、移除 actuator）",
+            timestamp: "2026-12-15",
+          },
+          {
+            content: "后端：代码生成器新增 React 前端模板策略（Arco Design / Ant Design）及增量 SQL 脚本",
+            timestamp: "2026-12-15",
+          },
+          {
+            content: "前端：全新推出 React 18 + TypeScript + Vite 8 双原生工作台（opsli-arco / opsli-antd），保留 Vue 2 版本兼容维护",
+            timestamp: "2026-12-15",
+          },
+          {
+            content: "前端：修复 vue-admin-better 文件下载响应解析与数据版本乐观锁冲突提示",
+            timestamp: "2026-12-15",
+          },
+          {
+            content: "发布3.0.0",
+            timestamp: "2026-12-16",
           },
         ];
         data.map((item, index) => {
