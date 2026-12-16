@@ -1,0 +1,55 @@
+版本,测试文件,浏览器操作,最后一次执行
+antd,examples.spec.ts,反馈组件、卡片、滚动控制与模拟结算,通过
+antd,examples.spec.ts,图标、媒体、文件、图表和地图操作,通过
+antd,examples.spec.ts,开发者工具的输入、导出、预览和连接反馈,通过
+antd,examples.spec.ts,示例数据维护、编辑取消、输入校验和树联动,通过
+antd,navigation.spec.ts,快捷搜索、移动菜单键盘焦点、标签定位和外观,通过
+antd,navigation.spec.ts,模拟注册能验证本地验证码并返回登录,通过
+antd,navigation.spec.ts,空结果恢复、权限匹配项、设置及个人资料撤销,通过
+antd,workspace.spec.ts,三种登录入口和移动布局,通过
+antd,workspace.spec.ts,会话恢复失败可重试，业务 401 清除凭证并回到登录,通过
+antd,workspace.spec.ts,全站八种尺寸和明暗主题下的页面宽度,通过
+antd,workspace.spec.ts,复制模板、编辑副本和删除副本,通过
+antd,workspace.spec.ts,头像旋转、保存、同步和再次裁剪,通过
+antd,workspace.spec.ts,开发模式快速登录可关闭、重开，触发验证码时保留手动验证,通过
+antd,workspace.spec.ts,手动输入不被快速登录打断，账号和密码只显示外层焦点框,通过
+antd,workspace.spec.ts,数据表编辑分步弹窗保留字段草稿和来源列表,通过
+antd,workspace.spec.ts,日常维护弹窗和开发示例,通过
+antd,workspace.spec.ts,生成器下载对应版本的代码包,通过
+antd,workspace.spec.ts,登录日志限制长客户端宽度，详情保留完整原文和记录编号,通过
+antd,workspace.spec.ts,系统监控按实际采样绘图，可筛选曲线和切换资源余量,通过
+antd,workspace.spec.ts,菜单、权限、版本冲突和过期,通过
+antd,workspace.spec.ts,连续切换、列表恢复、按需展开、短弹框和多尺寸布局,通过
+antd,workspace.spec.ts,隔离库字典类型和明细维护,通过
+antd,workspace.spec.ts,隔离库并发编辑参数拒绝旧版本,通过
+antd,workspace.spec.ts,隔离库新增用户、未分配组织查询和加密删除,通过
+antd,workspace.spec.ts,隔离库汽车示例 Excel 导出、失败重试、回读和清理,通过
+antd,workspace.spec.ts,隔离库角色授权和租户身份恢复,通过
+antd,workspace.spec.ts,隔离服务登录与菜单巡检,通过
+arco,examples.spec.ts,反馈组件、卡片、滚动控制与模拟结算,通过
+arco,examples.spec.ts,图标、媒体、文件、图表和地图操作,通过
+arco,examples.spec.ts,开发者工具的输入、导出、预览和连接反馈,通过
+arco,examples.spec.ts,示例数据维护、编辑取消、输入校验和树联动,通过
+arco,navigation.spec.ts,快捷搜索、移动菜单键盘焦点、标签定位和外观,通过
+arco,navigation.spec.ts,模拟注册能验证本地验证码并返回登录,通过
+arco,navigation.spec.ts,空结果恢复、权限匹配项、设置及个人资料撤销,通过
+arco,workspace.spec.ts,三种登录入口和移动布局,通过
+arco,workspace.spec.ts,会话恢复失败可重试，业务 401 清除凭证并回到登录,通过
+arco,workspace.spec.ts,全站八种尺寸和明暗主题下的页面宽度,通过
+arco,workspace.spec.ts,复制模板、编辑副本和删除副本,通过
+arco,workspace.spec.ts,头像旋转、保存、同步和再次裁剪,通过
+arco,workspace.spec.ts,开发模式快速登录可关闭、重开，触发验证码时保留手动验证,通过
+arco,workspace.spec.ts,手动输入不被快速登录打断，账号和密码只显示外层焦点框,通过
+arco,workspace.spec.ts,数据表编辑分步弹窗保留字段草稿和来源列表,通过
+arco,workspace.spec.ts,日常维护弹窗和开发示例,通过
+arco,workspace.spec.ts,生成器下载对应版本的代码包,通过
+arco,workspace.spec.ts,登录日志限制长客户端宽度，详情保留完整原文和记录编号,通过
+arco,workspace.spec.ts,系统监控按实际采样绘图，可筛选曲线和切换资源余量,通过
+arco,workspace.spec.ts,菜单、权限、版本冲突和过期,通过
+arco,workspace.spec.ts,连续切换、列表恢复、按需展开、短弹框和多尺寸布局,通过
+arco,workspace.spec.ts,隔离库字典类型和明细维护,通过
+arco,workspace.spec.ts,隔离库并发编辑参数拒绝旧版本,通过
+arco,workspace.spec.ts,隔离库新增用户、未分配组织查询和加密删除,通过
+arco,workspace.spec.ts,隔离库汽车示例 Excel 导出、失败重试、回读和清理,通过
+arco,workspace.spec.ts,隔离库角色授权和租户身份恢复,通过
+arco,workspace.spec.ts,隔离服务登录与菜单巡检,通过

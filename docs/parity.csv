@@ -1,0 +1,410 @@
+原页面或菜单,组件或路径,类型,权限,接口模块,Arco / Ant 目标,验收
+系统配置,Layout,1,,,packages/business/src/index.tsx / Tree,动态菜单
+菜单管理,views/modules/system/menuManagement/index,1,,system/menu,packages/business/src/crud.tsx,已巡检页面
+用户管理,views/modules/system/userManagement/index,1,,system/user,packages/business/src/crud.tsx,已巡检页面
+角色管理,views/modules/system/roleManagement/index,1,,system/role,packages/business/src/crud.tsx,已巡检页面
+字典管理,views/modules/system/dictManagement/index,1,,system/dict,packages/business/src/crud.tsx,已巡检页面
+增加,,2,system_user_insert,system/user,packages/business/src/crud.tsx,已验证写入
+修改,,2,system_user_update,system/user,packages/business/src/crud.tsx,已验证写入
+删除,,2,system_user_delete,system/user,packages/business/src/crud.tsx,已验证写入
+导出,,2,system_user_export,system/user,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+查看,,2,system_user_select,system/user,packages/business/src/crud.tsx,已巡检页面
+授权角色,,2,system_user_setRole,system/user,packages/business/src/assignment.tsx,入口与权限映射，未逐项写入
+修改密码,,2,system_user_updatePassword,system/user,packages/business/src/assignment.tsx,入口与权限映射，未逐项写入
+增加,,2,system_menu_insert,system/menu,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+修改,,2,system_menu_update,system/menu,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+删除,,2,system_menu_delete,system/menu,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+查看,,2,system_menu_select,system/menu,packages/business/src/crud.tsx,已巡检页面
+查看,,2,system_role_select,system/role,packages/business/src/crud.tsx,已巡检页面
+增加,,2,system_role_insert,system/role,packages/business/src/crud.tsx,已验证写入
+修改,,2,system_role_update,system/role,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+删除,,2,system_role_delete,system/role,packages/business/src/crud.tsx,已验证写入
+查看,,2,system_dict_select,system/dict,packages/business/src/crud.tsx,已巡检页面
+增加,,2,system_dict_insert,system/dict,packages/business/src/crud.tsx,已验证写入
+修改,,2,system_dict_update,system/dict,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+删除,,2,system_dict_delete,system/dict,packages/business/src/crud.tsx,已验证写入
+设置菜单权限,,2,system_role_setMenuPerms,system/role,packages/business/src/assignment.tsx,已验证写入
+首页,Layout,1,,,packages/business/src/index.tsx / Tree,动态菜单
+首页,views/index/index,1,,,packages/business/src/overview.tsx,已巡检
+开发工具,Layout,1,,,packages/business/src/index.tsx / Tree,动态菜单
+组件,EmptyLayout,1,,,packages/business/src/index.tsx / Tree,动态菜单
+外链,https://github.com/hiparker/opsli-boot?utm_source=gold_browser_extension,3,,,packages/business/src/index.tsx / Tree,仅检查外链格式，未访问
+图标,EmptyLayout,1,,,packages/business/src/index.tsx / Tree,动态菜单
+常规图标,views/vab/icon/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+小清新图标,views/vab/icon/remixIcon,1,,,packages/business/src/demo.tsx,开发入口已巡检
+多彩图标,views/vab/icon/colorfulIcon,1,,,packages/business/src/demo.tsx,开发入口已巡检
+表格,EmptyLayout,1,,,packages/business/src/index.tsx / Tree,动态菜单
+综合表格,views/vab/table/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+行内编辑,views/vab/table/inlineEditTable,1,,,packages/business/src/demo.tsx,开发入口已巡检
+地图,views/vab/map/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+WebSocket,views/vab/webSocket/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+表单,views/vab/form/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+常用组件,views/vab/element/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+树,views/vab/tree/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+卡片,views/vab/card/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+滚动侦测,views/vab/betterScroll/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+验证码,views/vab/verify/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+放大镜,views/vab/magnifier/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+图表,views/vab/echarts/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+Loading,views/vab/loading/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+视频播放器,views/vab/player/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+Markdown编辑器,views/vab/markdownEditor/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+富文本编辑器,views/vab/editor/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+二维码,views/vab/qrCode/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+返回顶部,views/vab/backToTop/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+图像拖拽比对,views/vab/imgComparison/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+代码生成机,views/vab/codeGenerator/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+markdown阅读器,views/vab/markdown/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+小组件,views/vab/smallComponents/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+上传,views/vab/upload/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+Sticky吸附,views/vab/sticky/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+错误日志模拟,views/vab/errorLog/index,1,,,packages/business/src/demo.tsx,开发入口已巡检
+商城,EmptyLayout,1,,,packages/business/src/index.tsx / Tree,动态菜单
+支付,views/mall/pay/index,1,,,packages/business/src/demo.tsx,模拟购买流程已验证
+商品列表,views/mall/goodsList/index,1,,,packages/business/src/demo.tsx,模拟购买流程已验证
+商品详情,views/mall/goodsDetail/index,1,,,packages/business/src/demo.tsx,模拟购买流程已验证
+运维工具,Layout,1,,,packages/business/src/index.tsx / Tree,动态菜单
+行为日志,views/modules/system/operationLogsManagement/index,1,,system/op-logs,packages/business/src/crud.tsx,已巡检页面
+查看,,2,system_op_logs_select,system/op-logs,packages/business/src/crud.tsx,已巡检页面
+系统接口,http://127.0.0.1:7000/opsli-boot/doc.html,3,,,packages/business/src/index.tsx / Tree,仅检查外链格式，未访问
+数据库监控,http://127.0.0.1:7000/opsli-boot/druid,3,,,packages/business/src/index.tsx / Tree,仅检查外链格式，未访问
+设置字典,,2,system_dict_setDict,system/dict,packages/business/src/crud.tsx,已验证写入
+租户管理,views/modules/system/tenantManagement/index,1,,system/tenant,packages/business/src/crud.tsx,已巡检页面
+查看,,2,system_tenant_select,system/tenant,packages/business/src/crud.tsx,已巡检页面
+增加,,2,system_tenant_insert,system/tenant,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+修改,,2,system_tenant_update,system/tenant,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+删除,,2,system_tenant_delete,system/tenant,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+测试模块,Layout,1,,,packages/business/src/index.tsx / Tree,动态菜单
+业务测试,views/modules/test/index,1,,test,packages/business/src/crud.tsx,已巡检页面
+查看,,2,gentest_test_select,test,packages/business/src/crud.tsx,已巡检页面
+增加,,2,gentest_test_insert,test,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+修改,,2,gentest_test_update,test,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+删除,,2,gentest_test_delete,test,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+代码生成器,views/modules/generator/table/index,1,,generator/table,packages/business/src/generator.tsx,已验证生成下载和模板副本，未验证全部编辑步骤
+查看,,2,dev_generator_select,generator/table,packages/business/src/generator.tsx,已巡检页面
+新增,,2,dev_generator_insert,generator/table,packages/business/src/generator.tsx,入口与权限映射，未逐项写入
+修改,,2,dev_generator_update,generator/table,packages/business/src/generator.tsx,入口与权限映射，未逐项写入
+删除,,2,dev_generator_delete,generator/table,packages/business/src/generator.tsx,入口与权限映射，未逐项写入
+生成,,2,dev_generator_create,generator/table,packages/business/src/generator.tsx,已验证写入
+同步,,2,dev_generator_sync,generator/table,packages/business/src/generator.tsx,入口与权限映射，未逐项写入
+导入数据表,,2,dev_generator_import,generator/table,packages/business/src/generator.tsx,入口与权限映射，未逐项写入
+某系统用户,views/modules/gentest/user/index,1,,gentest/user,packages/business/src/crud.tsx,已巡检页面
+查看,,2,gentest_user_select,gentest/user,packages/business/src/crud.tsx,已巡检页面
+新增,,2,gentest_user_insert,gentest/user,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+修改,,2,gentest_user_update,gentest/user,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+删除,,2,gentest_user_delete,gentest/user,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+组织管理,views/modules/system/orgManagement/index,1,,system/org,packages/business/src/crud.tsx,已巡检页面
+查看,,2,system_org_select,system/org,packages/business/src/crud.tsx,已巡检页面
+增加,,2,system_org_insert,system/org,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+修改,,2,system_org_update,system/org,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+删除,,2,system_org_delete,system/org,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+地域管理,views/modules/system/areaManagement/index,1,,system/area,packages/business/src/crud.tsx,已巡检页面
+新增,,2,system_area_insert,system/area,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+查看,,2,system_area_select,system/area,packages/business/src/crud.tsx,已巡检页面
+修改,,2,system_area_update,system/area,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+删除,,2,system_area_delete,system/area,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+导出,,2,gentest_user_export,gentest/user,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+导入,,2,gentest_user_import,gentest/user,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+导出,,2,gentest_test_export,test,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+导入,,2,gentest_test_import,test,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+汽车信息,views/modules/gentest/carinfo/index,1,,gentest/carinfo,packages/business/src/crud.tsx,生成版本 CRUD 和导出已验证
+查看,,2,gentest_carinfo_select,gentest/carinfo,packages/business/src/crud.tsx,已巡检页面
+新增,,2,gentest_carinfo_insert,gentest/carinfo,packages/business/src/crud.tsx,已验证写入
+修改,,2,gentest_carinfo_update,gentest/carinfo,packages/business/src/crud.tsx,已验证写入
+删除,,2,gentest_carinfo_delete,gentest/carinfo,packages/business/src/crud.tsx,已验证写入
+导入,,2,gentest_carinfo_import,gentest/carinfo,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+导出,,2,gentest_carinfo_export,gentest/carinfo,packages/business/src/crud.tsx,已验证写入
+系统监控,views/modules/system/monitorManagement/index,1,,system/monitor,packages/business/src/overview.tsx,已巡检页面
+查看,,2,devops_sysmonitor_select,system/monitor,packages/business/src/overview.tsx,已巡检页面
+系统设置,views/modules/system/setManagement/index,1,,system/options,packages/business/src/settings.tsx,已巡检页面
+更新,,2,system_options_update,system/options,packages/business/src/crud.tsx,已验证写入
+重置密码,,2,system_user_resetPassword,system/user,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+变更账户状态,,2,system_user_enable,system/user,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+变更租户状态,,2,system_tenant_enable,system/tenant,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+参数配置,views/modules/system/optionsManagement/index,1,,system/options,packages/business/src/crud.tsx,已巡检页面
+查看,,2,system_options_select,system/options,packages/business/src/crud.tsx,已巡检页面
+新增,,2,system_options_insert,system/options,packages/business/src/crud.tsx,已验证写入
+修改,,2,system_options_update,system/options,packages/business/src/crud.tsx,已验证写入
+删除,,2,system_options_delete,system/options,packages/business/src/crud.tsx,已验证写入
+生成菜单,,2,dev_generator_createMenu,generator/table,packages/business/src/generator.tsx,入口与权限映射，未逐项写入
+开发向导,EmptyLayout,1,,,packages/business/src/index.tsx / Tree,动态菜单
+代码模板,views/modules/generator/template/index,1,,generator/template,packages/business/src/generator.tsx,已验证生成下载和模板副本，未验证全部编辑步骤
+查看,,2,generator_template_select,generator/template,packages/business/src/generator.tsx,已巡检页面
+新增,,2,generator_template_insert,generator/template,packages/business/src/generator.tsx,入口与权限映射，未逐项写入
+修改,,2,generator_template_update,generator/template,packages/business/src/generator.tsx,已验证写入
+删除,,2,generator_template_delete,generator/template,packages/business/src/generator.tsx,已验证写入
+导入,,2,generator_template_import,generator/template,packages/business/src/generator.tsx,入口与权限映射，未逐项写入
+导出,,2,generator_template_export,generator/template,packages/business/src/generator.tsx,入口与权限映射，未逐项写入
+复制,,2,generator_template_copy,generator/template,packages/business/src/generator.tsx,已验证写入
+设置数据权限,,2,system_role_setDataPerms,system/role,packages/business/src/crud.tsx,沿用角色 dataScope，旧版无单独弹窗
+设置管理用户,,2,system_set_tenant_admin,system/user,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+组织机构,Layout,1,,,packages/business/src/index.tsx / Tree,动态菜单
+授权组织,,2,system_user_setOrg,system/user,packages/business/src/assignment.tsx,入口与权限映射，未逐项写入
+增加管理用户,,2,system_user_insert,system/user,packages/business/src/crud.tsx,已验证写入
+修改管理用户,,2,system_user_update,system/user,packages/business/src/crud.tsx,已验证写入
+删除管理用户,,2,system_user_delete,system/user,packages/business/src/crud.tsx,已验证写入
+修改管理用户密码,,2,system_user_updatePassword,system/user,packages/business/src/assignment.tsx,入口与权限映射，未逐项写入
+重置管理用户密码,,2,system_user_resetPassword,system/user,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+变更管理用户状态,,2,system_user_enable,system/user,packages/business/src/crud.tsx,入口与权限映射，未逐项写入
+授权管理用户角色,,2,system_user_setRole,system/user,packages/business/src/assignment.tsx,入口与权限映射，未逐项写入
+日志监控,Layout,1,,,packages/business/src/index.tsx / Tree,动态菜单
+登录日志,views/modules/system/loginLogsManagement/index,1,,system/login-logs,packages/business/src/crud.tsx,已巡检页面
+查看,,2,devops_login_logs_select,system/login-logs,packages/business/src/crud.tsx,已巡检页面
+views/401.vue,,源文件,,,packages/business/src/index.tsx / Missing,已映射，未逐项验收
+views/404.vue,,源文件,,,packages/business/src/index.tsx / Missing,已映射，未逐项验收
+views/index/index.vue,,源文件,,github,packages/business/src/overview.tsx,已巡检
+views/login/components/LoginTips.vue,,源文件,,,packages/business/src/login.tsx,合并登录入口，密码登录已验证
+views/login/index-back.vue,,源文件,,user,packages/business/src/login.tsx,合并登录入口，密码登录已验证
+views/login/index.vue,,源文件,,user,packages/business/src/login.tsx,合并登录入口，密码登录已验证
+views/mall/goodsDetail/index.vue,,源文件,,,packages/business/src/demo.tsx,模拟购买流程已验证
+views/mall/goodsList/index.vue,,源文件,,goodsList,packages/business/src/demo.tsx,模拟购买流程已验证
+views/mall/pay/components/Step1.vue,,源文件,,,packages/business/src/demo.tsx,模拟购买流程已验证
+views/mall/pay/components/Step2.vue,,源文件,,,packages/business/src/demo.tsx,模拟购买流程已验证
+views/mall/pay/components/Step3.vue,,源文件,,,packages/business/src/demo.tsx,模拟购买流程已验证
+views/mall/pay/index.vue,,源文件,,,packages/business/src/demo.tsx,模拟购买流程已验证
+views/modules/generator/table/components/GenCreate.vue,,源文件,,generator/table,packages/business/src/generator.tsx,已验证生成下载和模板副本，未验证全部编辑步骤
+views/modules/generator/table/components/edit/TableEdit.vue,,源文件,,generator/table,packages/business/src/generator.tsx,已验证生成下载和模板副本，未验证全部编辑步骤
+views/modules/generator/table/components/edit/step/BackendStep.vue,,源文件,,generator/table,packages/business/src/generator.tsx,已验证生成下载和模板副本，未验证全部编辑步骤
+views/modules/generator/table/components/edit/step/FrontendStep.vue,,源文件,,generator/table,packages/business/src/generator.tsx,已验证生成下载和模板副本，未验证全部编辑步骤
+views/modules/generator/table/components/edit/step/TableDataStep.vue,,源文件,,generator/table,packages/business/src/generator.tsx,已验证生成下载和模板副本，未验证全部编辑步骤
+views/modules/generator/table/components/edit/step/footer/StepFooter.vue,,源文件,,generator/table,packages/business/src/generator.tsx,已验证生成下载和模板副本，未验证全部编辑步骤
+views/modules/generator/table/components/showDatabaseTables.vue,,源文件,,generator/table,packages/business/src/generator.tsx,已验证生成下载和模板副本，未验证全部编辑步骤
+views/modules/generator/table/index.vue,,源文件,dev_generator_create dev_generator_createMenu dev_generator_delete dev_generator_import dev_generator_insert dev_generator_sync dev_generator_update,generator/table,packages/business/src/generator.tsx,已验证生成下载和模板副本，未验证全部编辑步骤
+views/modules/generator/template/components/GenTemplateManagementEdit.vue,,源文件,,generator/template,packages/business/src/generator.tsx,已验证生成下载和模板副本，未验证全部编辑步骤
+views/modules/generator/template/index.vue,,源文件,generator_template_copy generator_template_delete generator_template_insert generator_template_update,generator/template,packages/business/src/generator.tsx,已验证生成下载和模板副本，未验证全部编辑步骤
+views/modules/gentest/carinfo/components/TestCarManagementEdit.vue,,源文件,,gentest/carinfo,packages/business/src/crud.tsx,生成版本 CRUD 和导出已验证
+views/modules/gentest/carinfo/components/TestCarManagementImport.vue,,源文件,,gentest/carinfo,packages/business/src/crud.tsx,生成版本 CRUD 和导出已验证
+views/modules/gentest/carinfo/index.vue,,源文件,gentest_carinfo_delete gentest_carinfo_export gentest_carinfo_import gentest_carinfo_insert gentest_carinfo_update,gentest/carinfo,packages/business/src/crud.tsx,生成版本 CRUD 和导出已验证
+views/modules/gentest/user/components/TestUserManagementEdit.vue,,源文件,,gentest/user,packages/business/src/crud.tsx,已映射，未逐项验收
+views/modules/gentest/user/components/TestUserManagementImport.vue,,源文件,,gentest/user,packages/business/src/crud.tsx,已映射，未逐项验收
+views/modules/gentest/user/index.vue,,源文件,gentest_user_delete gentest_user_export gentest_user_import gentest_user_insert gentest_user_update,gentest/user,packages/business/src/crud.tsx,已巡检页面
+views/modules/system/areaManagement/components/AreaManagementEdit.vue,,源文件,,system/area,packages/business/src/crud.tsx,已映射，未逐项验收
+views/modules/system/areaManagement/index.vue,,源文件,system_area_delete system_area_insert system_area_update,system/area,packages/business/src/crud.tsx,已巡检页面
+views/modules/system/dictManagement/components/dictDetail.vue,,源文件,system_dict_delete system_dict_insert system_dict_update,system/dict,packages/business/src/crud.tsx,已映射，未逐项验收
+views/modules/system/dictManagement/components/dictDetailEdit.vue,,源文件,,system/dict,packages/business/src/crud.tsx,新增和删除已验证
+views/modules/system/dictManagement/components/dictManagementEdit.vue,,源文件,,system/dict,packages/business/src/crud.tsx,已映射，未逐项验收
+views/modules/system/dictManagement/index.vue,,源文件,system_dict_delete system_dict_insert system_dict_setDict system_dict_update,system/dict,packages/business/src/crud.tsx,已巡检页面
+views/modules/system/loginLogsManagement/index.vue,,源文件,,system/login-logs,packages/business/src/crud.tsx,已巡检页面
+views/modules/system/logsManagement/index.vue,,源文件,,system/logs,packages/business/src/crud.tsx,种子菜单未授权，未验证
+views/modules/system/menuManagement/components/MenuManagementEdit.vue,,源文件,,system/menu,packages/business/src/crud.tsx,已映射，未逐项验收
+views/modules/system/menuManagement/index.vue,,源文件,system_menu_delete system_menu_insert system_menu_update,system/menu,packages/business/src/crud.tsx,已巡检页面
+views/modules/system/monitorManagement/index.vue,,源文件,,system/monitor,packages/business/src/overview.tsx,已巡检页面
+views/modules/system/operationLogsManagement/components/OperationDetail.vue,,源文件,,system/op-logs,packages/business/src/crud.tsx,已映射，未逐项验收
+views/modules/system/operationLogsManagement/index.vue,,源文件,,system/op-logs,packages/business/src/crud.tsx,已巡检页面
+views/modules/system/optionsManagement/components/SysOptionsManagementEdit.vue,,源文件,,system/options,packages/business/src/crud.tsx,已映射，未逐项验收
+views/modules/system/optionsManagement/components/SysOptionsManagementImport.vue,,源文件,,system/options,packages/business/src/crud.tsx,已映射，未逐项验收
+views/modules/system/optionsManagement/index.vue,,源文件,system_options_delete system_options_export system_options_import system_options_insert system_options_update,system/options,packages/business/src/crud.tsx,已巡检页面
+views/modules/system/orgManagement/components/OrgManagementEdit.vue,,源文件,,system/org,packages/business/src/crud.tsx,已映射，未逐项验收
+views/modules/system/orgManagement/index.vue,,源文件,system_org_delete system_org_insert system_org_update,system/org,packages/business/src/crud.tsx,已巡检页面
+views/modules/system/roleManagement/components/RoleManagementEdit.vue,,源文件,,system/role,packages/business/src/crud.tsx,已映射，未逐项验收
+views/modules/system/roleManagement/components/RoleManagementMenuPerms.vue,,源文件,,system/role,packages/business/src/assignment.tsx,已映射，未逐项验收
+views/modules/system/roleManagement/index.vue,,源文件,system_role_delete system_role_insert system_role_setMenuPerms system_role_update,system/role,packages/business/src/crud.tsx,已巡检页面
+views/modules/system/setManagement/index.vue,,源文件,,system/options,packages/business/src/settings.tsx,已巡检页面
+views/modules/system/tenantManagement/components/TenantManagementEdit.vue,,源文件,,system/tenant,packages/business/src/crud.tsx,已映射，未逐项验收
+views/modules/system/tenantManagement/components/UserManage.vue,,源文件,system_user_delete system_user_enable system_user_insert system_user_resetPassword system_user_setRole system_user_update system_user_updatePassword,system/tenant,packages/business/src/crud.tsx,已映射，未逐项验收
+views/modules/system/tenantManagement/index.vue,,源文件,system_set_tenant_admin system_tenant_delete system_tenant_enable system_tenant_insert system_tenant_update,system/tenant,packages/business/src/crud.tsx,已巡检页面
+views/modules/system/userManagement/components/UserManagementEdit.vue,,源文件,system_user_tenant,system/user,packages/business/src/crud.tsx,新增和修改已验证
+views/modules/system/userManagement/components/UserManagementPassword.vue,,源文件,,system/user,packages/business/src/assignment.tsx,已映射，未逐项验收
+views/modules/system/userManagement/components/UserManagementRoles.vue,,源文件,,system/user,packages/business/src/assignment.tsx,已映射，未逐项验收
+views/modules/system/userManagement/components/UserManagementSetOrg.vue,,源文件,,system/user,packages/business/src/assignment.tsx,已映射，未逐项验收
+views/modules/system/userManagement/index.vue,,源文件,system_user_delete system_user_enable system_user_insert system_user_resetPassword system_user_setOrg system_user_setRole system_user_update system_user_updatePassword,system/user,packages/business/src/crud.tsx,已巡检页面
+views/modules/test/components/TestManagementEdit.vue,,源文件,,test,packages/business/src/crud.tsx,已映射，未逐项验收
+views/modules/test/components/TestManagementImport.vue,,源文件,,test,packages/business/src/crud.tsx,已映射，未逐项验收
+views/modules/test/index.vue,,源文件,gentest_test_delete gentest_test_export gentest_test_import gentest_test_insert gentest_test_update,test,packages/business/src/crud.tsx,已巡检页面
+views/personalCenter/components/AvatarEdit.vue,,源文件,,system/user/userManagement tool/ossTool,packages/business/src/profile.tsx,已映射，未逐项验收
+views/personalCenter/components/UpdateEmail.vue,,源文件,,system/user/userManagement user,packages/business/src/profile.tsx,已映射，未逐项验收
+views/personalCenter/components/UpdateMobile.vue,,源文件,,system/user/userManagement user,packages/business/src/profile.tsx,已映射，未逐项验收
+views/personalCenter/components/UpdatePasswordByForget.vue,,源文件,,system/user/userManagement,packages/business/src/profile.tsx,已映射，未逐项验收
+views/personalCenter/components/UserManagementPassword.vue,,源文件,,system/user/userManagement,packages/business/src/profile.tsx,已映射，未逐项验收
+views/personalCenter/components/profiles/base.vue,,源文件,,system/user/userManagement user,packages/business/src/profile.tsx,已映射，未逐项验收
+views/personalCenter/components/profiles/security.vue,,源文件,,user,packages/business/src/profile.tsx,已映射，未逐项验收
+views/personalCenter/index.vue,,源文件,,,packages/business/src/profile.tsx,已映射，未逐项验收
+views/register/index.vue,,源文件,,user,packages/business/src/demo.tsx,模拟注册已验证
+views/vab/backToTop/index.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/element/index.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/errorLog/components/ErrorTest.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/errorLog/index.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/form/index.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/icon/colorfulIcon.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/icon/index.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/loading/index.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/lodash/index.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/map/index.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/nested/menu1/index.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/nested/menu1/menu1-1/index.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/nested/menu1/menu1-1/menu1-1-1/index.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/permissions/index.vue,,源文件,,router,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/smallComponents/index.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/table/components/TableEdit.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/table/index.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/tree/index.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/upload/index.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+views/vab/webSocket/index.vue,,源文件,,,packages/business/src/demo.tsx,开发模式实现，未逐项验收
+api/ad.js,/ad/getList,API,,/ad/getList,本地展示或真实后台替代,旧模拟或第三方接口，未接入生产
+api/blacklist.js,/blacklist/getList,API,,/blacklist/getList,packages/business/src/demo.tsx,旧模拟或第三方接口，未接入生产
+api/changeLog.js,/changeLog/getList,API,,/changeLog/getList,本地展示或真实后台替代,旧模拟或第三方接口，未接入生产
+api/colorfulIcon.js,/colorfulIcon/getList,API,,/colorfulIcon/getList,packages/business/src/demo.tsx,旧模拟或第三方接口，未接入生产
+api/generator/tableManagement.js,/api/v1/generator/table/findPage,API,,/api/v1/generator/table/findPage,packages/api/src/index.ts,隔离服务联调
+api/generator/tableManagement.js,/api/v1/generator/table/insert,API,,/api/v1/generator/table/insert,packages/api/src/index.ts,接口映射，未逐项验证
+api/generator/tableManagement.js,/api/v1/generator/table/update,API,,/api/v1/generator/table/update,packages/api/src/index.ts,接口映射，未逐项验证
+api/generator/tableManagement.js,/api/v1/generator/table/del,API,,/api/v1/generator/table/del,packages/api/src/index.ts,接口映射，未逐项验证
+api/generator/tableManagement.js,/api/v1/generator/table/delAll,API,,/api/v1/generator/table/delAll,packages/api/src/index.ts,接口映射，未逐项验证
+api/generator/tableManagement.js,/api/v1/generator/table/get,API,,/api/v1/generator/table/get,packages/api/src/index.ts,接口映射，未逐项验证
+api/generator/tableManagement.js,/api/v1/generator/table/sync,API,,/api/v1/generator/table/sync,packages/api/src/index.ts,接口映射，未逐项验证
+api/generator/tableManagement.js,/api/v1/generator/table/getTables,API,,/api/v1/generator/table/getTables,packages/api/src/index.ts,隔离服务联调
+api/generator/tableManagement.js,/api/v1/generator/table/importTables,API,,/api/v1/generator/table/importTables,packages/api/src/index.ts,接口映射，未逐项验证
+api/generator/tableManagement.js,/api/v1/generator/logs/getByTableId,API,,/api/v1/generator/logs/getByTableId,packages/api/src/index.ts,隔离服务联调
+api/generator/tableManagement.js,/api/v1/generator/logs/createMenu,API,,/api/v1/generator/logs/createMenu,packages/api/src/index.ts,接口映射，未逐项验证
+api/generator/tableManagement.js,/api/v1/generator/logs/create,API,,/api/v1/generator/logs/create,packages/api/src/index.ts,隔离服务联调
+api/generator/tableManagement.js,/api/v1/generator/table/getFieldTypes,API,,/api/v1/generator/table/getFieldTypes,packages/api/src/index.ts,隔离服务联调
+api/generator/tableManagement.js,/api/v1/generator/table/getJavaFieldTypes,API,,/api/v1/generator/table/getJavaFieldTypes,packages/api/src/index.ts,改用聚合或树形接口
+api/generator/tableManagement.js,/api/v1/generator/table/getJavaFieldTypesBySafety,API,,/api/v1/generator/table/getJavaFieldTypesBySafety,packages/api/src/index.ts,隔离服务联调
+api/generator/template/GenTemplateManagement.js,/api/v1/generator/template/detail/findListByParentId,API,,/api/v1/generator/template/detail/findListByParentId,packages/api/src/index.ts,隔离服务联调
+api/generator/template/GenTemplateManagement.js,/api/v1/generator/template/findPage,API,,/api/v1/generator/template/findPage,packages/api/src/index.ts,隔离服务联调
+api/generator/template/GenTemplateManagement.js,/api/v1/generator/template/insertAndDetail,API,,/api/v1/generator/template/insertAndDetail,packages/api/src/index.ts,接口映射，未逐项验证
+api/generator/template/GenTemplateManagement.js,/api/v1/generator/template/updateAndDetail,API,,/api/v1/generator/template/updateAndDetail,packages/api/src/index.ts,隔离服务联调
+api/generator/template/GenTemplateManagement.js,/api/v1/generator/template/copy,API,,/api/v1/generator/template/copy,packages/api/src/index.ts,隔离服务联调
+api/generator/template/GenTemplateManagement.js,/api/v1/generator/template/del,API,,/api/v1/generator/template/del,packages/api/src/index.ts,隔离服务联调
+api/gentest/carinfo/TestCarManagement.js,/api/v1/gentest/carinfo/findPage,API,,/api/v1/gentest/carinfo/findPage,packages/api/src/index.ts,隔离服务联调
+api/gentest/carinfo/TestCarManagement.js,/api/v1/gentest/carinfo/insert,API,,/api/v1/gentest/carinfo/insert,packages/api/src/index.ts,隔离服务联调
+api/gentest/carinfo/TestCarManagement.js,/api/v1/gentest/carinfo/update,API,,/api/v1/gentest/carinfo/update,packages/api/src/index.ts,隔离服务联调
+api/gentest/carinfo/TestCarManagement.js,/api/v1/gentest/carinfo/del,API,,/api/v1/gentest/carinfo/del,packages/api/src/index.ts,隔离服务联调
+api/gentest/carinfo/TestCarManagement.js,/api/v1/gentest/carinfo/delAll,API,,/api/v1/gentest/carinfo/delAll,packages/api/src/index.ts,接口映射，未逐项验证
+api/gentest/carinfo/TestCarManagement.js,/api/v1/gentest/carinfo/excel/auth/export,API,,/api/v1/gentest/carinfo/excel/auth/export,packages/api/src/index.ts,接口映射，未逐项验证
+api/gentest/carinfo/TestCarManagement.js,/api/v1/gentest/carinfo/excel/auth/import-template-export,API,,/api/v1/gentest/carinfo/excel/auth/import-template-export,packages/api/src/index.ts,接口映射，未逐项验证
+api/gentest/carinfo/TestCarManagement.js,/api/v1/gentest/carinfo/importExcel,API,,/api/v1/gentest/carinfo/importExcel,packages/api/src/index.ts,接口映射，未逐项验证
+api/gentest/user/TestUserManagement.js,/api/v1/gentest/user/findPage,API,,/api/v1/gentest/user/findPage,packages/api/src/index.ts,隔离服务联调
+api/gentest/user/TestUserManagement.js,/api/v1/gentest/user/insert,API,,/api/v1/gentest/user/insert,packages/api/src/index.ts,接口映射，未逐项验证
+api/gentest/user/TestUserManagement.js,/api/v1/gentest/user/update,API,,/api/v1/gentest/user/update,packages/api/src/index.ts,接口映射，未逐项验证
+api/gentest/user/TestUserManagement.js,/api/v1/gentest/user/del,API,,/api/v1/gentest/user/del,packages/api/src/index.ts,接口映射，未逐项验证
+api/gentest/user/TestUserManagement.js,/api/v1/gentest/user/delAll,API,,/api/v1/gentest/user/delAll,packages/api/src/index.ts,接口映射，未逐项验证
+api/gentest/user/TestUserManagement.js,/api/v1/gentest/user/excel/auth/export,API,,/api/v1/gentest/user/excel/auth/export,packages/api/src/index.ts,接口映射，未逐项验证
+api/gentest/user/TestUserManagement.js,/api/v1/gentest/user/excel/auth/import-template-export,API,,/api/v1/gentest/user/excel/auth/import-template-export,packages/api/src/index.ts,接口映射，未逐项验证
+api/gentest/user/TestUserManagement.js,/api/v1/gentest/user/importExcel,API,,/api/v1/gentest/user/importExcel,packages/api/src/index.ts,接口映射，未逐项验证
+api/github.js,https://api.github.com/repos/chuzhixin/vue-admin-beautiful,API,,https://api.github.com/repos/chuzhixin/vue-admin-beautiful,本地展示或真实后台替代,旧模拟或第三方接口，未接入生产
+api/github.js,https://api.github.com/repos/chuzhixin/vue-admin-beautiful/stargazers,API,,https://api.github.com/repos/chuzhixin/vue-admin-beautiful/stargazers,本地展示或真实后台替代,旧模拟或第三方接口，未接入生产
+api/goodsDetail.js,/goodsDetail/getList,API,,/goodsDetail/getList,packages/business/src/demo.tsx,旧模拟或第三方接口，未接入生产
+api/goodsList.js,/goodsList/getList,API,,/goodsList/getList,packages/business/src/demo.tsx,旧模拟或第三方接口，未接入生产
+api/icon.js,/icon/getList,API,,/icon/getList,packages/business/src/demo.tsx,旧模拟或第三方接口，未接入生产
+api/markdown.js,https://cdn.jsdelivr.net/gh/prettier/prettier@master/docs/options.md,API,,https://cdn.jsdelivr.net/gh/prettier/prettier@master/docs/options.md,本地展示或真实后台替代,旧模拟或第三方接口，未接入生产
+api/notice.js,/notice/getList,API,,/notice/getList,本地展示或真实后台替代,旧模拟或第三方接口，未接入生产
+api/personalCenter.js,/personalCenter/getList,API,,/personalCenter/getList,本地展示或真实后台替代,旧模拟或第三方接口，未接入生产
+api/personalCenter.js,/personalCenter/doEdit,API,,/personalCenter/doEdit,本地展示或真实后台替代,旧模拟或第三方接口，未接入生产
+api/personalCenter.js,/personalCenter/doDelete,API,,/personalCenter/doDelete,本地展示或真实后台替代,旧模拟或第三方接口，未接入生产
+api/publicKey.js,/api/v1/common/public-key,API,,/api/v1/common/public-key,packages/api/src/index.ts,隔离服务联调
+api/remixIcon.js,/remixIcon/getList,API,,/remixIcon/getList,packages/business/src/demo.tsx,旧模拟或第三方接口，未接入生产
+api/router.js,/api/v1/system/menu/findMenuTree,API,,/api/v1/system/menu/findMenuTree,packages/api/src/index.ts,隔离服务联调
+api/system/area/areaManagement.js,/api/v1/system/area/findTree,API,,/api/v1/system/area/findTree,packages/api/src/index.ts,隔离服务联调
+api/system/area/areaManagement.js,/api/v1/system/area/insert,API,,/api/v1/system/area/insert,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/area/areaManagement.js,/api/v1/system/area/update,API,,/api/v1/system/area/update,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/area/areaManagement.js,/api/v1/system/area/del,API,,/api/v1/system/area/del,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/dict/dictDetailManagement.js,/api/v1/system/dict/detail/findPage,API,,/api/v1/system/dict/detail/findPage,packages/api/src/index.ts,隔离服务联调
+api/system/dict/dictDetailManagement.js,/api/v1/system/dict/detail/insert,API,,/api/v1/system/dict/detail/insert,packages/api/src/index.ts,隔离服务联调
+api/system/dict/dictDetailManagement.js,/api/v1/system/dict/detail/update,API,,/api/v1/system/dict/detail/update,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/dict/dictDetailManagement.js,/api/v1/system/dict/detail/del,API,,/api/v1/system/dict/detail/del,packages/api/src/index.ts,隔离服务联调
+api/system/dict/dictDetailManagement.js,/api/v1/system/dict/detail/delAll,API,,/api/v1/system/dict/detail/delAll,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/dict/dictManagement.js,/api/v1/system/dict/findPage,API,,/api/v1/system/dict/findPage,packages/api/src/index.ts,隔离服务联调
+api/system/dict/dictManagement.js,/api/v1/system/dict/insert,API,,/api/v1/system/dict/insert,packages/api/src/index.ts,隔离服务联调
+api/system/dict/dictManagement.js,/api/v1/system/dict/update,API,,/api/v1/system/dict/update,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/dict/dictManagement.js,/api/v1/system/dict/del,API,,/api/v1/system/dict/del,packages/api/src/index.ts,隔离服务联调
+api/system/dict/dictManagement.js,/api/v1/system/dict/delAll,API,,/api/v1/system/dict/delAll,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/dict/dictManagement.js,/api/v1/system/dict/getDictListByCode,API,,/api/v1/system/dict/getDictListByCode,packages/api/src/index.ts,隔离服务联调
+api/system/dict/dictManagement.js,/api/v1/system/dict/getDictListByCode,API,,/api/v1/system/dict/getDictListByCode,packages/api/src/index.ts,隔离服务联调
+api/system/logs/OperationLogManagementApi.js,/api/v1/system/op-logs/findPage,API,,/api/v1/system/op-logs/findPage,packages/api/src/index.ts,隔离服务联调
+api/system/logs/OperationLogManagementApi.js,/api/v1/system/op-logs/excel/auth/export,API,,/api/v1/system/op-logs/excel/auth/export,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/logs/loginLogsManagement.js,/api/v1/system/login-logs/findPage,API,,/api/v1/system/login-logs/findPage,packages/api/src/index.ts,隔离服务联调
+api/system/logs/logsManagement.js,/api/v1/system/logs/findPage,API,,/api/v1/system/logs/findPage,packages/api/src/index.ts,种子菜单未授权，未验证
+api/system/menu/menuManagement.js,/api/v1/system/menu/getParent,API,,/api/v1/system/menu/getParent,packages/api/src/index.ts,改用聚合或树形接口
+api/system/menu/menuManagement.js,/api/v1/system/menu/findList,API,,/api/v1/system/menu/findList,packages/api/src/index.ts,改用聚合或树形接口
+api/system/menu/menuManagement.js,/api/v1/system/menu/findMenuTreePage,API,,/api/v1/system/menu/findMenuTreePage,packages/api/src/index.ts,隔离服务联调
+api/system/menu/menuManagement.js,/api/v1/system/menu/findMenuTreeByLazy,API,,/api/v1/system/menu/findMenuTreeByLazy,packages/api/src/index.ts,改用聚合或树形接口
+api/system/menu/menuManagement.js,/api/v1/system/menu/findMenuTreePageByLazy,API,,/api/v1/system/menu/findMenuTreePageByLazy,packages/api/src/index.ts,隔离服务联调
+api/system/menu/menuManagement.js,/api/v1/system/menu/insert,API,,/api/v1/system/menu/insert,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/menu/menuManagement.js,/api/v1/system/menu/update,API,,/api/v1/system/menu/update,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/menu/menuManagement.js,/api/v1/system/menu/del,API,,/api/v1/system/menu/del,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/menu/menuManagement.js,/api/v1/system/menu/getMenuAndPermsTree,API,,/api/v1/system/menu/getMenuAndPermsTree,packages/api/src/index.ts,隔离服务联调
+api/system/monitor/monitorManagement.js,/api/v1/system/monitor/getSystemInfo,API,,/api/v1/system/monitor/getSystemInfo,packages/api/src/index.ts,隔离服务联调
+api/system/monitor/monitorManagement.js,/api/v1/system/monitor/getCpuInfo,API,,/api/v1/system/monitor/getCpuInfo,packages/api/src/index.ts,合并为 getSystemInfo
+api/system/monitor/monitorManagement.js,/api/v1/system/monitor/getMemInfo,API,,/api/v1/system/monitor/getMemInfo,packages/api/src/index.ts,合并为 getSystemInfo
+api/system/monitor/monitorManagement.js,/api/v1/system/monitor/getJVMInfo,API,,/api/v1/system/monitor/getJVMInfo,packages/api/src/index.ts,合并为 getSystemInfo
+api/system/options/SysOptionsManagement.js,/api/v1/system/options/findPage,API,,/api/v1/system/options/findPage,packages/api/src/index.ts,隔离服务联调
+api/system/options/SysOptionsManagement.js,/api/v1/system/options/insert,API,,/api/v1/system/options/insert,packages/api/src/index.ts,隔离服务联调
+api/system/options/SysOptionsManagement.js,/api/v1/system/options/update,API,,/api/v1/system/options/update,packages/api/src/index.ts,隔离服务联调
+api/system/options/SysOptionsManagement.js,/api/v1/system/options/del,API,,/api/v1/system/options/del,packages/api/src/index.ts,隔离服务联调
+api/system/options/SysOptionsManagement.js,/api/v1/system/options/delAll,API,,/api/v1/system/options/delAll,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/options/SysOptionsManagement.js,/api/v1/system/options/excel/auth/export,API,,/api/v1/system/options/excel/auth/export,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/options/SysOptionsManagement.js,/api/v1/system/options/excel/auth/import-template-export,API,,/api/v1/system/options/excel/auth/import-template-export,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/options/SysOptionsManagement.js,/api/v1/system/options/importExcel,API,,/api/v1/system/options/importExcel,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/org/orgManagement.js,/api/v1/system/org/get,API,,/api/v1/system/org/get,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/org/orgManagement.js,/api/v1/system/org/findTreeByDefWithUserToLike,API,,/api/v1/system/org/findTreeByDefWithUserToLike,packages/api/src/index.ts,改用聚合或树形接口
+api/system/org/orgManagement.js,/api/v1/system/org/findTreeLazy,API,,/api/v1/system/org/findTreeLazy,packages/api/src/index.ts,隔离服务联调
+api/system/org/orgManagement.js,/api/v1/system/org/findTreeByDef,API,,/api/v1/system/org/findTreeByDef,packages/api/src/index.ts,隔离服务联调
+api/system/org/orgManagement.js,/api/v1/system/org/insert,API,,/api/v1/system/org/insert,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/org/orgManagement.js,/api/v1/system/org/update,API,,/api/v1/system/org/update,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/org/orgManagement.js,/api/v1/system/org/del,API,,/api/v1/system/org/del,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/role/roleManagement.js,/api/v1/system/role/findPage,API,,/api/v1/system/role/findPage,packages/api/src/index.ts,隔离服务联调
+api/system/role/roleManagement.js,/api/v1/system/role/insert,API,,/api/v1/system/role/insert,packages/api/src/index.ts,隔离服务联调
+api/system/role/roleManagement.js,/api/v1/system/role/update,API,,/api/v1/system/role/update,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/role/roleManagement.js,/api/v1/system/role/del,API,,/api/v1/system/role/del,packages/api/src/index.ts,隔离服务联调
+api/system/role/roleManagement.js,/api/v1/system/role/delAll,API,,/api/v1/system/role/delAll,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/role/roleManagement.js,/api/v1/system/role/perms/getPerms,API,,/api/v1/system/role/perms/getPerms,packages/api/src/index.ts,隔离服务联调
+api/system/role/roleManagement.js,/api/v1/system/role/perms/setPerms,API,,/api/v1/system/role/perms/setPerms,packages/api/src/index.ts,隔离服务联调
+api/system/set/setManagement.js,/api/v1/system/options/findAllOptions,API,,/api/v1/system/options/findAllOptions,packages/api/src/index.ts,隔离服务联调
+api/system/set/setManagement.js,/api/v1/system/options/updateOptions,API,,/api/v1/system/options/updateOptions,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/set/setManagement.js,/api/v1/tools/email/testSend,API,,/api/v1/tools/email/testSend,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/set/setManagement.js,/api/v1/system/options/createCrypto,API,,/api/v1/system/options/createCrypto,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/tenant/tenantManagement.js,/api/v1/system/tenant/findPage,API,,/api/v1/system/tenant/findPage,packages/api/src/index.ts,隔离服务联调
+api/system/tenant/tenantManagement.js,/api/v1/system/tenant/insert,API,,/api/v1/system/tenant/insert,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/tenant/tenantManagement.js,/api/v1/system/tenant/update,API,,/api/v1/system/tenant/update,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/tenant/tenantManagement.js,/api/v1/system/tenant/del,API,,/api/v1/system/tenant/del,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/tenant/tenantManagement.js,/api/v1/system/tenant/delAll,API,,/api/v1/system/tenant/delAll,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/tenant/tenantManagement.js,/api/v1/system/tenant/enableTenant,API,,/api/v1/system/tenant/enableTenant,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/user/userManagement.js,/api/v1/system/user/getInfoById,API,,/api/v1/system/user/getInfoById,packages/api/src/index.ts,改用聚合或树形接口
+api/system/user/userManagement.js,/api/v1/system/user/findPage,API,,/api/v1/system/user/findPage,packages/api/src/index.ts,隔离服务联调
+api/system/user/userManagement.js,/api/v1/system/user/findPageByTenant,API,,/api/v1/system/user/findPageByTenant,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/user/userManagement.js,/api/v1/system/user/insert,API,,/api/v1/system/user/insert,packages/api/src/index.ts,隔离服务联调
+api/system/user/userManagement.js,/api/v1/system/user/update,API,,/api/v1/system/user/update,packages/api/src/index.ts,隔离服务联调
+api/system/user/userManagement.js,/api/v1/system/user/updateSelf,API,,/api/v1/system/user/updateSelf,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/user/userManagement.js,/api/v1/system/user/del,API,,/api/v1/system/user/del,packages/api/src/index.ts,隔离服务联调
+api/system/user/userManagement.js,/api/v1/system/user/delAll,API,,/api/v1/system/user/delAll,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/user/userManagement.js,/api/v1/system/user/getRoleIdsByUserId,API,,/api/v1/system/user/getRoleIdsByUserId,packages/api/src/index.ts,改用聚合或树形接口
+api/system/user/userManagement.js,/api/v1/system/user/roles/getRoles,API,,/api/v1/system/user/roles/getRoles,packages/api/src/index.ts,隔离服务联调
+api/system/user/userManagement.js,/api/v1/system/user/roles/setRoles,API,,/api/v1/system/user/roles/setRoles,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/user/userManagement.js,/api/v1/system/user/getOrgByUserId,API,,/api/v1/system/user/getOrgByUserId,packages/api/src/index.ts,隔离服务联调
+api/system/user/userManagement.js,/api/v1/system/user/org/setOrg,API,,/api/v1/system/user/org/setOrg,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/user/userManagement.js,/api/v1/system/user/updatePasswordById,API,,/api/v1/system/user/updatePasswordById,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/user/userManagement.js,/api/v1/system/user/resetPasswordById,API,,/api/v1/system/user/resetPasswordById,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/user/userManagement.js,/api/v1/system/user/enableAccount,API,,/api/v1/system/user/enableAccount,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/user/userManagement.js,/api/v1/system/user/updateAvatar,API,,/api/v1/system/user/updateAvatar,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/user/userManagement.js,/api/v1/system/user/updatePassword,API,,/api/v1/system/user/updatePassword,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/user/userManagement.js,/api/v1/system/user/updatePasswordByForget,API,,/api/v1/system/user/updatePasswordByForget,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/user/userManagement.js,/api/v1/system/user/updateEmail,API,,/api/v1/system/user/updateEmail,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/user/userManagement.js,/api/v1/system/user/updateMobile,API,,/api/v1/system/user/updateMobile,packages/api/src/index.ts,接口映射，未逐项验证
+api/system/user/userManagement.js,/api/v1/system/user/switchTenant,API,,/api/v1/system/user/switchTenant,packages/api/src/index.ts,隔离服务联调
+api/system/user/userManagement.js,/api/v1/system/user/switchOneself,API,,/api/v1/system/user/switchOneself,packages/api/src/index.ts,隔离服务联调
+api/table.js,/table/getList,API,,/table/getList,packages/business/src/demo.tsx,旧模拟或第三方接口，未接入生产
+api/table.js,/table/doEdit,API,,/table/doEdit,packages/business/src/demo.tsx,旧模拟或第三方接口，未接入生产
+api/table.js,/table/doDelete,API,,/table/doDelete,packages/business/src/demo.tsx,旧模拟或第三方接口，未接入生产
+api/test/testManagement.js,/api/v1/test/findPage,API,,/api/v1/test/findPage,packages/api/src/index.ts,隔离服务联调
+api/test/testManagement.js,/api/v1/test/insert,API,,/api/v1/test/insert,packages/api/src/index.ts,接口映射，未逐项验证
+api/test/testManagement.js,/api/v1/test/update,API,,/api/v1/test/update,packages/api/src/index.ts,接口映射，未逐项验证
+api/test/testManagement.js,/api/v1/test/del,API,,/api/v1/test/del,packages/api/src/index.ts,接口映射，未逐项验证
+api/test/testManagement.js,/api/v1/test/delAll,API,,/api/v1/test/delAll,packages/api/src/index.ts,接口映射，未逐项验证
+api/test/testManagement.js,/api/v1/test/excel/auth/export,API,,/api/v1/test/excel/auth/export,packages/api/src/index.ts,接口映射，未逐项验证
+api/test/testManagement.js,/api/v1/test/excel/auth/import-template-export,API,,/api/v1/test/excel/auth/import-template-export,packages/api/src/index.ts,接口映射，未逐项验证
+api/test/testManagement.js,/api/v1/test/importExcel,API,,/api/v1/test/importExcel,packages/api/src/index.ts,接口映射，未逐项验证
+api/tool/ossTool.js,/api/v1/tools/oss/upload,API,,/api/v1/tools/oss/upload,packages/api/src/index.ts,接口映射，未逐项验证
+api/tree.js,/tree/list,API,,/tree/list,packages/business/src/demo.tsx,旧模拟或第三方接口，未接入生产
+api/user.js,/api/v1/operation/auth/email/create-code/,API,,/api/v1/operation/auth/email/create-code/,packages/api/src/index.ts,接口映射，未逐项验证
+api/user.js,/api/v1/operation/auth/email/check-code/,API,,/api/v1/operation/auth/email/check-code/,packages/api/src/index.ts,接口映射，未逐项验证
+api/user.js,/api/v1/common/email/create-code,API,,/api/v1/common/email/create-code,packages/api/src/index.ts,接口映射，未逐项验证
+api/user.js,/api/v1/operation/auth/mobile/create-code/,API,,/api/v1/operation/auth/mobile/create-code/,packages/api/src/index.ts,接口映射，未逐项验证
+api/user.js,/api/v1/operation/auth/mobile/check-code/,API,,/api/v1/operation/auth/mobile/check-code/,packages/api/src/index.ts,接口映射，未逐项验证
+api/user.js,/api/v1/common/mobile/create-code,API,,/api/v1/common/mobile/create-code,packages/api/src/index.ts,接口映射，未逐项验证
+api/user.js,/system/login-by-code,API,,/system/login-by-code,packages/api/src/index.ts,接口映射，未逐项验证
+api/user.js,/system/login,API,,/system/login,packages/api/src/index.ts,隔离服务联调
+api/user.js,/system/slipCount,API,,/system/slipCount,packages/api/src/index.ts,接口映射，未逐项验证
+api/user.js,/api/v1/system/user/getInfo,API,,/api/v1/system/user/getInfo,packages/api/src/index.ts,隔离服务联调
+api/user.js,/api/v1/system/user/getOrg,API,,/api/v1/system/user/getOrg,packages/api/src/index.ts,隔离服务联调
+api/user.js,/system/logout,API,,/system/logout,packages/api/src/index.ts,隔离服务联调
+api/user.js,/register,API,,/register,packages/business/src/demo.tsx,旧模拟或第三方接口，未接入生产
