@@ -302,6 +302,19 @@ footer,
   color: inherit;
 }
 
+.art-foot a,
+.sidebar small a {
+  color: inherit;
+  text-decoration: none;
+  transition: opacity 0.15s ease;
+}
+
+.art-foot a:hover,
+.sidebar small a:hover {
+  text-decoration: underline;
+  opacity: 1;
+}
+
 .hero-stage {
   position: relative;
   z-index: 1;

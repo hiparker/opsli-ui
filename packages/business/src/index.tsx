@@ -714,7 +714,16 @@ function Shell({ pages, pref, set }: { pages: Pages; pref: Pref; set: (p: Pref) 
             <Tree nodes={term.trim() ? results : tree} active={pathname} />
           )}
         </nav>
-        <small>OPSLI　/　{edition === 'arco' ? 'Arco' : 'Ant Design'}</small>
+        <small>
+          OPSLI　/　
+          <a
+            href={edition === 'arco' ? 'https://arco.design' : 'https://ant.design/index-cn'}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {edition === 'arco' ? 'Arco Design' : 'Ant Design'}
+          </a>
+        </small>
       </aside>
       {!wide && mobile && <button className="shade" aria-label="关闭菜单" onClick={() => toggle(false)} />}
       <div className="workspace">

@@ -165,7 +165,16 @@ export function Login() {
               </div>
             </div>
           </div>
-          <div className="art-foot">OPSLI 快速开发平台 · {ar ? 'ARCO DESIGN' : 'ANT DESIGN'}</div>
+          <div className="art-foot">
+            OPSLI 快速开发平台 ·{' '}
+            <a
+              href={ar ? 'https://arco.design' : 'https://ant.design/index-cn'}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {ar ? 'ARCO DESIGN' : 'ANT DESIGN'}
+            </a>
+          </div>
         </section>
       }
       form={
