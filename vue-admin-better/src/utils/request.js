@@ -5,6 +5,7 @@ import {
   contentType,
   debounce,
   rowLockCode,
+  versionConflictCode,
   invalidCode,
   noPermissionCode,
   requestTimeout,
@@ -41,8 +42,25 @@ const needLoading = (config) => {
  * @param {*} code
  * @param {*} msg
  */
-const handleCode = (code, msg) => {
+export const handleCode = (code, msg) => {
   switch (code) {
+    case versionConflictCode:
+      Vue.prototype
+        .$confirm(
+          "这条数据已被修改或删除，本次未保存。当前输入已保留，可另开页面查询最新数据后再核对。",
+          "数据版本冲突",
+          {
+            confirmButtonText: "另开页面核对",
+            cancelButtonText: "保留当前输入",
+            closeOnClickModal: false,
+            type: "warning",
+          }
+        )
+        .then(() =>
+          window.open(window.location.href, "_blank", "noopener,noreferrer")
+        )
+        .catch(() => {});
+      break;
     case rowLockCode:
       // 触发行锁
       Vue.prototype.$baseConfirm(
@@ -125,6 +143,8 @@ instance.interceptors.response.use(
     if (loadingInstance) loadingInstance.close();
 
     const { data, config } = response;
+    // 下载接口的成功响应是文件，业务错误是 JSON，由下载工具区分
+    if (config.responseType === "blob") return response;
     const { code, msg } = data;
     // 操作正常Code数组
     const codeVerificationArray = isArray(successCode)

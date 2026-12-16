@@ -92,7 +92,7 @@ export function getGenLogs(data) {
 export function doCreate(data) {
   let requestURL = "/api/v1/generator/logs/create";
   // 下载文件
-  downloadFileByData(requestURL, data);
+  return downloadFileByData(requestURL, data);
 }
 
 export function doCreateMenu(data) {

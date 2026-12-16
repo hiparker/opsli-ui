@@ -19,7 +19,9 @@ const network = {
   invalidCode: 402,
   //无权限code
   noPermissionCode: 401,
-  //行锁更新异常code
+  // 编辑时提交的版本已过期
+  versionConflictCode: 10107,
+  // 旧版更新异常
   rowLockCode: 10100,
 };
 module.exports = network;

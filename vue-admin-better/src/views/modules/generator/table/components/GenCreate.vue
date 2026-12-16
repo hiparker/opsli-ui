@@ -76,7 +76,7 @@
     </el-form>
     <div slot="footer" class="dialog-footer">
       <el-button @click="close">取 消</el-button>
-      <el-button type="primary" @click="save">确 定</el-button>
+      <el-button type="primary" :loading="generating" @click="save">确 定</el-button>
     </div>
   </el-dialog>
 </template>
@@ -150,6 +150,7 @@
         title: "",
         target: null,
         dialogFormVisible: false,
+        generating: false,
         elementLoadingObj: null,
         pathRestaurants: [
           { value: "org."},
@@ -177,9 +178,15 @@
       },
       save() {
         this.$refs["form"].validate(async (valid) => {
-          if (valid) {
-            this.$baseNotify(`正在生成，请耐心等待...`, `代码生成`);
-            doCreate(this.form);
+          if (!valid || this.generating) return;
+          const submitted = this.form;
+          this.generating = true;
+          try {
+            const downloaded = await doCreate(submitted);
+            // 成功后再次打开会重新读取版本，失败时保留当前填写内容
+            if (downloaded && this.form === submitted) this.dialogFormVisible = false;
+          } finally {
+            this.generating = false;
           }
         });
       },
