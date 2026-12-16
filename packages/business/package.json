@@ -1,0 +1,22 @@
+{
+  "name": "@opsli/business",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.tsx",
+  "dependencies": {
+    "@opsli/core": "workspace:*",
+    "@opsli/api": "workspace:*",
+    "@opsli/shared": "workspace:*",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-router-dom": "7",
+    "@tanstack/react-query": "5",
+    "echarts": "6",
+    "lucide-react": "0.577.0",
+    "qrcode.react": "4",
+    "react-markdown": "10",
+    "@uiw/react-codemirror": "4",
+    "@codemirror/lang-javascript": "6",
+    "react-easy-crop": "5"
+  }
+}

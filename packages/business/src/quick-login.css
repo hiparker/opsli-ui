@@ -1,0 +1,72 @@
+.quick-trigger {
+  margin-right: auto;
+  color: var(--brand);
+  font-weight: 500;
+}
+.quick-hint {
+  margin: 0 0 16px;
+  color: var(--sub);
+  font-size: 13.5px;
+}
+.quick-accounts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.quick-accounts button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: var(--radius);
+  color: var(--ink);
+  text-align: left;
+  font-size: 14px;
+}
+.quick-accounts button:disabled {
+  background: var(--surface-subtle);
+}
+.quick-accounts button:enabled:is(:hover, :focus-visible) {
+  background: var(--tint);
+  border-color: var(--brand);
+  color: var(--brand);
+  box-shadow: var(--shadow-xs);
+}
+.quick-accounts small {
+  display: block;
+  font-size: 12px;
+  color: var(--sub);
+  margin-top: 3px;
+}
+.quick-accounts svg {
+  flex: none;
+}
+@media (max-width: 540px) {
+  .quick-accounts {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .quick-accounts button {
+    padding: 8px 12px;
+  }
+  .form-wrap .between:has(.quick-trigger) {
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+}
+.quick-accounts button:focus-visible {
+  outline-offset: -2px;
+}
+@media (max-height: 440px) and (min-width: 541px) {
+  .quick-accounts {
+    gap: 8px;
+  }
+  .quick-accounts button {
+    padding-block: 5px;
+  }
+  .quick-hint {
+    margin-bottom: 8px;
+  }
+}

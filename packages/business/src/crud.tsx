@@ -1,0 +1,1004 @@
+import { LogDetails } from './log-details'
+import { Dismiss } from './panel'
+import {
+  Actions,
+  Sort,
+  OrgTree,
+  columnWidth,
+  highlightParts,
+  readTablePref,
+  writeTablePref,
+  TableTools,
+  useGridFrame,
+} from './table-tools'
+import { useActive, useDelay, useViewState } from './view'
+import { useWide, type MenuAction } from './ui'
+import { useEffect, useState, useMemo, useRef, lazy, Suspense } from 'react'
+import { useQueries, useQuery, keepPreviousData } from '@tanstack/react-query'
+import { BusinessError, api, account, call, sys, upload, excel } from '@opsli/api'
+import { useSession, cache, notify, allowed } from '@opsli/core'
+import {
+  flatten,
+  filters,
+  list,
+  choices,
+  validate,
+  validateAll,
+  type Resource,
+  type Row,
+  type Page,
+  type Field,
+} from '@opsli/shared'
+import { orgGroup, columns, detail, editFields, listParams, normalizeMenuDraft, payload, users } from './resources'
+import { Fields, Value, Pick, focusInvalid, useUI, useTask, State } from './ui'
+import { Plus, Trash2, ArrowDownToLine, Search, ChevronRight, Upload } from 'lucide-react'
+import { menuIcons } from './icons'
+import { Assignment } from './assignment'
+const Generator = lazy(() => import('./generator'))
+export type Action = { name: string; row: Row }
+export type EditorProps = Action & { close: () => void; done: () => void; resource: Resource }
+const title = (r: Row) =>
+  r.realName ||
+  r.roleName ||
+  r.menuName ||
+  r.typeName ||
+  r.tenantName ||
+  r.tableName ||
+  r.tempName ||
+  r.name ||
+  r.orgName ||
+  r.areaName ||
+  r.optionName ||
+  r.dictName ||
+  r.id
+function Edit({ row, resource: r, close, done }: EditorProps) {
+  const { Panel, Alert } = useUI(),
+    [data, set] = useState<Row>({ ...r.defaults, ...row }),
+    { busy, run } = useTask()
+  const [conflict, setConflict] = useState(false)
+  const latest = useQuery({
+    queryKey: ['latest', r.path, row.id],
+    enabled: false,
+    gcTime: 0,
+    queryFn: () => call(api + r.path + '/get', 'get', { id: row.id }),
+  })
+  const [errors, mark] = useState<Record<string, string>>({})
+  const fieldset = useRef<HTMLDivElement>(null)
+  const user = useSession((s) => s.user)
+  const maySwitch =
+    !r.list && !user?.switchTenantId && (user?.izSuperAdmin || allowed(user, 'system_user_tenant'))
+  const fields = editFields(r, data).filter((f) => f.key !== 'enableSwitchTenant' || maySwitch)
+  const org = r.path === 'system/org',
+    menu = r.path === 'system/menu',
+    isUserEdit = r.path === users.path && !!row.id,
+    lockParent = (org && !!row.id) || ((org || menu) && !row.id && !!row.parentId && row.parentId !== '0')
+  const parent = useQuery({
+    queryKey: ['tree', r.path, row.id],
+    enabled: org || menu,
+    queryFn: () =>
+      call(sys + (org ? 'org/findTreeByDef' : 'menu/findMenuTreePage'), 'get', {
+        id: row.id,
+        isGen: true,
+        parentId: '0',
+      }),
+  })
+  const save = () => {
+    const error = validate(fields, data)
+    if (error) {
+      mark(validateAll(fields, data))
+      focusInvalid(fieldset.current)
+      return
+    }
+    void run(async () => {
+      const body = payload(r, data)
+      if (!maySwitch) delete body.enableSwitchTenant
+      if (org && !data.id && data.parentCode) body.orgCode = data.parentCode + '_' + body.orgCode
+      try {
+        await call(api + r.path + (row.id ? '/update' : '/insert'), 'post', body)
+      } catch (error) {
+        if (error instanceof BusinessError && error.code === 10107) setConflict(true)
+        throw error
+      }
+      done()
+    })
+  }
+  return (
+    <Panel
+      drawer={r.editor === 'page' || r.editor === 'drawer' ? 'standard' : undefined}
+      dirty={JSON.stringify({ ...r.defaults, ...row }) !== JSON.stringify(data)}
+      size={fields.length > 6 ? 'large' : fields.length < 3 ? 'small' : 'normal'}
+      title={(row.id ? '编辑' : '新增') + r.title.replace(/管理$/, '')}
+      close={close}
+      save={save}
+      busy={busy}
+    >
+      {conflict && (
+        <aside className="conflict">
+          <strong>此记录已变更，当前输入已保留</strong>
+          <button type="button" disabled={latest.isFetching} onClick={() => latest.refetch()}>
+            {latest.isFetching ? '正在读取…' : '查看最新数据'}
+          </button>
+          {latest.isError && <p>无法读取最新记录，请检查权限或返回列表确认记录是否存在</p>}
+          {latest.data && (
+            <dl>
+              {fields
+                .filter((f) => f.kind !== 'password' && f.key in latest.data)
+                .map((f) => (
+                  <div key={f.key}>
+                    <dt>{f.label}</dt>
+                    <dd>
+                      <Value field={f} value={latest.data[f.key]} />
+                    </dd>
+                  </div>
+                ))}
+            </dl>
+          )}
+        </aside>
+      )}
+      {isUserEdit && Alert && (
+        <div className="form-notice">
+          <Alert type="info" text="修改手机号或邮箱将直接更新该账号的绑定联系方式" />
+        </div>
+      )}
+      {(org || menu) && (
+        <label>
+          上级节点
+          <Pick
+            label="选择上级"
+            disabled={lockParent}
+            value={data.parentId}
+            items={[
+              { value: '0', label: '根节点' },
+              ...choices(list(parent.data), org ? 'orgName' : 'menuName').filter(
+                (n) => n.value !== data.id && n.value !== '0',
+              ),
+            ]}
+            onChange={(parentId) =>
+              set({
+                ...data,
+                parentId,
+                parentCode: flatten(list(parent.data)).find((n) => n.id === parentId)?.orgCode,
+              })
+            }
+          />
+        </label>
+      )}
+      <div ref={fieldset}>
+        <Fields
+          fields={fields}
+          errors={errors}
+          row={data}
+          set={(next) => {
+            if (menu && next.type !== data.type) {
+              mark({})
+              set(normalizeMenuDraft(next, data.type))
+              return
+            }
+            mark(
+              Object.fromEntries(
+                Object.entries(errors).filter(
+                  ([key]) => data[key] === next[key] && !(key === 'verifyPassword' && data.password !== next.password),
+                ),
+              ),
+            )
+            set(next)
+          }}
+        />
+      </div>
+      {menu && data.type !== '2' && (
+        <div className="flex">
+          {Object.entries(menuIcons).map(([icon, Icon]) => (
+            <button
+              key={icon}
+              title={icon}
+              className="chip"
+              aria-pressed={data.icon === icon}
+              onClick={() => set({ ...data, icon })}
+            >
+              <Icon size={18} />
+            </button>
+          ))}
+        </div>
+      )}
+    </Panel>
+  )
+}
+function Dialog(p: EditorProps) {
+  const { resource: r, name, row, close, done } = p,
+    { Panel, Button, Alert } = useUI(),
+    { run, busy } = useTask()
+  const [file, set] = useState<File>()
+  if (name === '详情') return <LogDetails resource={r} row={row} close={close} />
+  if (name === '明细')
+    return (
+      <Panel drawer="standard" title="字典明细" close={close}>
+        {row.id && String(row.id).trim() ? (
+          <Crud
+            key={row.id}
+            resource={detail}
+            heading={row.typeName + '（' + row.typeCode + '）'}
+            preset={{ typeId: row.id, typeCode: row.typeCode }}
+          />
+        ) : Alert ? (
+          <Alert type="error" text="缺少字典 ID，请刷新列表后重试" />
+        ) : (
+          <p role="alert">缺少字典 ID，请刷新列表后重试</p>
+        )}
+      </Panel>
+    )
+  if (name === '组织成员')
+    return (
+      <Panel drawer="wide" title={row.orgName + ' · 组织成员'} close={close}>
+        <Crud resource={users} preset={{ orgIdGroup: orgGroup(row) }} />
+      </Panel>
+    )
+  if (name === '租户用户')
+    return (
+      <Panel drawer="wide" title={row.tenantName + ' · 管理员'} close={close}>
+        <Crud
+          resource={{ ...users, list: 'findPageByTenant' }}
+          preset={{ tenantId: row.id, izTenantAdmin: '1' }}
+        />
+      </Panel>
+    )
+  if (name === '导入')
+    return (
+      <Panel
+        size="small"
+        title="Excel 导入"
+        close={close}
+        busy={busy}
+        action="导入"
+        save={() =>
+          run(async () => {
+            if (!file) throw Error('请选择 Excel 文件')
+            await upload(api + r.path + '/importExcel', file)
+            done()
+          })
+        }
+      >
+        <Button onClick={() => run(() => excel(r.path, {}, true))}>下载导入模板</Button>
+        <div>
+          <label className="excel-picker">
+            <Upload size={24} />
+            <strong>{file?.name || '选择 Excel 文件'}</strong>
+            <span>
+              {file ? (file.size / 1024).toFixed(1) + ' KB · 点击重新选择' : '支持 .xls 和 .xlsx'}
+            </span>
+            <input
+              type="file"
+              aria-label="选择 Excel 文件"
+              accept=".xls,.xlsx"
+              disabled={busy}
+              onChange={(e) => {
+                const item = e.target.files?.[0]
+                if (item && (!/\.xlsx?$/i.test(item.name) || !item.size)) {
+                  e.target.value = ''
+                  set(undefined)
+                  notify('请选择非空的 Excel 文件', true)
+                  return
+                }
+                set(item)
+              }}
+            />
+          </label>
+        </div>
+      </Panel>
+    )
+  if (['角色', '分配组织', '菜单授权', '修改密码'].includes(name)) return <Assignment {...p} />
+  if (['删除', '批量删除', '重置密码', '启用', '停用', '同步'].includes(name)) {
+    const isUser = r.path === users.path
+    return (
+      <Panel
+        size="confirm"
+        title={name}
+        close={close}
+        action={'确认' + name}
+        busy={busy}
+        save={() =>
+          run(async () => {
+            if (name.includes('删除'))
+              await call(
+                api + r.path + (row.ids ? '/delAll' : '/del'),
+                isUser ? 'secure' : 'params',
+                row.ids ? { ids: row.ids.join(',') } : { id: row.id },
+              )
+            else if (name === '同步') await call(api + r.path + '/sync', 'params', { id: row.id })
+            else if (name === '重置密码')
+              await call(account + 'resetPasswordById', 'secure', { userId: row.id })
+            else {
+              const enable = name === '启用' ? '1' : '0'
+              if (isUser)
+                await call(account + 'enableAccount', 'secure', { userId: row.id, enabled: enable })
+              else await call(sys + 'tenant/enableTenant', 'params', { tenantId: row.id, enable })
+            }
+            done()
+          })
+        }
+      >
+        {name === '同步' ? '同步会覆盖现有字段配置。' : ''}是否{name}{' '}
+        {row.ids ? row.ids.length + ' 条记录' : title(row)}？
+      </Panel>
+    )
+  }
+  if (r.path.startsWith('generator/'))
+    return (
+      <Suspense fallback={<State loading />}>
+        <Generator {...p} />
+      </Suspense>
+    )
+  return <Edit {...p} />
+}
+const defaultPageSize = 10
+export function Crud({
+  resource: r,
+  preset = {},
+  heading,
+}: {
+  resource: Resource
+  preset?: Row
+  heading?: string
+}) {
+  const { edition, Grid, Button, Pager, ListPage, Toggle, Actions: Menu, Tag, Alert } = useUI(),
+    user = useSession((s) => s.user),
+    task = useTask()
+  const viewKey = r.path + ':' + JSON.stringify(preset) + ':'
+  const prefKey = 'opsli-table-pref:' + edition + ':' + r.path
+  const [savedPref] = useState(() => readTablePref(prefKey))
+  const [draft, change] = useViewState<Row>(viewKey + 'draft', {}),
+    [filter, search] = useViewState<Row>(viewKey + 'filter', {}),
+    [page, turn] = useViewState(viewKey + 'page', 1),
+    [size, limit] = useViewState(viewKey + 'size', defaultPageSize),
+    [selected, select] = useState<string[]>([]),
+    [action, show] = useState<Action>()
+  const wide = useWide(),
+    active = useActive()
+  const [order, sort] = useViewState<Record<string, string>>(viewKey + 'order', {}),
+    [hidden, setHidden] = useViewState<string[]>(viewKey + 'hidden', savedPref.hidden),
+    [density, setDensityState] = useViewState(viewKey + 'density', savedPref.density),
+    [more, expand] = useViewState(viewKey + 'more', false)
+  const hide = (nextHidden: string[]) => {
+    setHidden(nextHidden)
+    writeTablePref(prefKey, { hidden: nextHidden, density })
+  }
+  const setDensity = (nextDensity: string) => {
+    setDensityState(nextDensity)
+    writeTablePref(prefKey, { hidden, density: nextDensity })
+  }
+  const k = r.path,
+    isUser = k === users.path,
+    isTable = k === 'generator/table',
+    isTemplate = k === 'generator/template',
+    isDict = k === detail.path
+  const can = (op: string) =>
+    !(
+      (k === 'system/options' || isTemplate) &&
+      op === 'delete' &&
+      !allowed(user, r.permission + '_update')
+    ) && allowed(user, isDict ? 'system_dict_setDict' : r.permission + '_' + op)
+  const act = (name: string, row: Row = {}) => show({ name, row })
+  const params = listParams(
+    r,
+    {
+      ...filter,
+      ...order,
+      ...(preset.orgIdGroup ? { orgIdGroup: preset.orgIdGroup } : {}),
+      ...(preset.typeId ? { typeId_EQ: preset.typeId } : {}),
+      ...(preset.tenantId ? { tenantId_EQ: preset.tenantId } : {}),
+    },
+    page,
+    size,
+  )
+  const data = useQuery({
+    queryKey: ['list', k, params, r.list || 'findPage'],
+    enabled: active,
+    placeholderData: keepPreviousData,
+    queryFn: () => call<Page<Row> | Row[]>(api + k + '/' + (r.list || 'findPage'), 'get', params),
+  })
+  // Disabled queries still expose cached data from other tabs.
+  const showOrganizations = isUser && !r.list && !preset.orgIdGroup && allowed(user, 'system_org_select')
+  const orgs = useQuery({
+    queryKey: ['orgs'],
+    enabled: active && showOrganizations,
+    queryFn: () => call(sys + 'org/findTreeByDef'),
+  })
+  const roots = useMemo(
+    () => list(data.data).map((row, i): Row => ({ ...row, id: String(row.id ?? i) })),
+    [data.data],
+  )
+  const [expanded, openBranches] = useViewState<Record<string, string[]>>(viewKey + 'branches', {})
+  const ids = Object.keys(expanded)
+  const branches = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: ['list', k, { parentId: id }, r.list],
+      enabled: active,
+      queryFn: () => call<Row[]>(api + k + '/' + r.list, 'get', { parentId: id }),
+    })),
+  })
+  const branchById = new Map(ids.map((id, i) => [id, branches[i]]))
+  const ancestors = new Map<string, string[]>()
+  function unfold(nodes: Row[], trail: string[] = []): Row[] {
+    const out: Row[] = []
+    for (const node of nodes) {
+      const id = String(node.id)
+      if (ancestors.has(id)) continue
+      ancestors.set(id, trail)
+      out.push(node)
+      const sub = branchById.get(id)
+      if (sub?.data)
+        out.push(
+          ...unfold(
+            list(sub.data).map((child) => ({ ...child, id: String(child.id) })),
+            [...trail, id],
+          ),
+        )
+    }
+    return out
+  }
+  const rows = r.tree ? unfold(roots) : roots
+  const total = Array.isArray(data.data) ? rows.length : Number(data.data?.total || 0)
+  useEffect(() => {
+    if (!active || r.tree || !data.isSuccess || data.isFetching || data.isPlaceholderData) return
+    const end = Math.max(1, Math.ceil(total / size))
+    if (page > end) {
+      turn(end)
+      select([])
+    } else
+      select((prev) =>
+        prev.length && prev.some((id) => !roots.some((row) => row.id === id))
+          ? prev.filter((id) => roots.some((row) => row.id === id))
+          : prev,
+      )
+  }, [
+    active,
+    r.tree,
+    data.isSuccess,
+    data.isPlaceholderData,
+    data.isFetching,
+    page,
+    total,
+    size,
+    roots,
+    turn,
+  ])
+  const [searchError, warn] = useState('')
+  const [local, find] = useViewState(viewKey + 'local', '')
+  const treeRows =
+    r.tree && local.trim()
+      ? rows.filter((n) =>
+          [n.menuName, n.orgName, n.orgCode, n.areaCode, n.areaName, n.permissions, n.url].some((v) =>
+            String(v ?? '')
+              .toLowerCase()
+              .includes(local.trim().toLowerCase()),
+          ),
+        )
+      : rows
+  const filtered =
+    Object.values(filter).some((v) => v != null && v !== '' && v !== 'org_all') || !!local.trim()
+  function resetFilters() {
+    sort({})
+    change({})
+    apply({})
+    warn('')
+    find('')
+    expand(false)
+  }
+  function toggleBranch(id: string) {
+    const query = branchById.get(id)
+    if (query?.isError) {
+      void query.refetch()
+      return
+    }
+    openBranches((old) =>
+      old[id]
+        ? Object.fromEntries(Object.entries(old).filter(([key, path]) => key !== id && !path.includes(id)))
+        : { ...old, [id]: ancestors.get(id) || [] },
+    )
+  }
+  const reload = () => {
+    if (data.isFetching) return
+    void data.refetch()
+    for (const child of branches) if (!child.isFetching) void child.refetch()
+  }
+  const pending = useDelay(data.isFetching)
+  const paged = !r.tree
+  const toggleEnabled = (isUser || k === 'system/tenant') && can('enable')
+  const hasTree = showOrganizations && orgs.data && wide
+  function apply(values: Row) {
+    turn(1)
+    select([])
+    search(values)
+  }
+  const add = (row?: Row) =>
+    act('新增', { ...preset, ...(r.tree ? { parentId: row?.id || r.tree, parentCode: row?.orgCode } : {}) })
+  function commands(row: Row) {
+    const items: MenuAction[] = []
+    function link(label: string, op?: string, run = () => act(label, row)) {
+      if (!op || can(op)) items.push({ label, run, danger: ['删除', '重置密码'].includes(label) })
+    }
+    if (r.readonly) link('详情')
+    else {
+      link('编辑', 'update')
+      if (r.tree && row.type !== '2') link('新增下级', 'insert', () => add(row))
+      if (isUser) {
+        if (!r.list) {
+          link('角色', 'setRole')
+          link('分配组织', 'setOrg')
+        }
+        link('修改密码', 'updatePassword')
+        link('重置密码', 'resetPassword')
+      }
+      if (k === 'system/org' && allowed(user, 'system_user_select')) link('组织成员')
+      if (k === 'system/role') link('菜单授权', 'setMenuPerms')
+      if (k === 'system/dict') link('明细', 'setDict')
+      if (k === 'system/tenant' && allowed(user, 'system_set_tenant_admin')) link('租户用户')
+      if (isTable) {
+        link('生成代码', 'create')
+        link('生成菜单', 'createMenu')
+        link('同步', 'sync')
+      }
+      if (isTemplate) link('复制', 'copy')
+      link('删除', 'delete')
+    }
+    return items
+  }
+  const [grid, gridWidth] = useGridFrame(data.isFetching)
+  const gridEl = useRef<HTMLDivElement | null>(null)
+
+  const fields = columns(r)
+  const sample = commands({})
+  const compact = !wide && sample.length > 1
+  const width = compact
+    ? 58
+    : Math.max(
+        84,
+        (sample.length > 2 ? [sample[0].label, '更多'] : sample.map((x) => x.label)).reduce(
+          (acc, v) => acc + v.length * 15 + 18,
+          28,
+        ),
+      )
+  const shown = fields.filter((f) => !hidden.includes(f.key))
+  if (!wide) shown.sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100))
+  const cols = shown.map((f: Field) => ({
+    key: f.key,
+    width:
+      r.tree && f === shown[0]
+        ? wide
+          ? 242
+          : 180
+        : !wide && f.key === 'enable'
+          ? 72
+          : !wide && ['username', 'realName', 'roleName', 'type', 'no'].includes(f.key)
+            ? 108
+            : columnWidth(f),
+    title:
+      paged && r.fields.some((c) => c.key === f.key) && !['textarea', 'password'].includes(f.kind || '') ? (
+        <Sort
+          label={f.label}
+          dir={order[f.key + '_ORDER']}
+          change={() => {
+            const key = f.key + '_ORDER'
+            sort(order[key] === 'DESC' ? {} : { [key]: order[key] ? 'DESC' : 'ASC' })
+            turn(1)
+            select([])
+          }}
+        />
+      ) : (
+        f.label
+      ),
+    render: (row: Row) =>
+      f.key === 'enable' && toggleEnabled ? (
+        <Toggle
+          checked={String(row.enable) === '1'}
+          label={(String(row.enable) === '1' ? '停用' : '启用') + title(row)}
+          change={() => act(String(row.enable) === '1' ? '停用' : '启用', row)}
+        />
+      ) : r.tree && f.key === shown[0]?.key ? (
+        row.type === '2' ? (
+          <div
+            className="branch branch-leaf"
+            style={{ paddingLeft: Math.min(5, ancestors.get(row.id)?.length || 0) * 20 }}
+          >
+            <span className="tree-leaf-dot" aria-hidden="true" />
+            <span className="tree-leaf-text" title={String(row[f.key])}>
+              {highlightParts(String(row[f.key]), local).map((seg, i) =>
+                seg.hit ? (
+                  <mark className="tree-hit" key={i}>
+                    {seg.text}
+                  </mark>
+                ) : (
+                  seg.text
+                ),
+              )}
+            </span>
+          </div>
+        ) : (
+          <div
+            className="branch"
+            style={{ paddingLeft: Math.min(5, ancestors.get(row.id)?.length || 0) * 20 }}
+          >
+            <button
+              aria-expanded={!!expanded[row.id]}
+              aria-label={'展开或收起' + row[f.key]}
+              onClick={() => toggleBranch(row.id)}
+            >
+              {branchById.get(row.id)?.isFetching ? (
+                '…'
+              ) : branchById.get(row.id)?.isError ? (
+                '重试'
+              ) : expanded[row.id] && !list(branchById.get(row.id)?.data).length ? (
+                '−'
+              ) : (
+                <ChevronRight size={16} />
+              )}
+            </button>
+            <button
+              type="button"
+              className="tree-node-label"
+              title={String(row[f.key])}
+              onClick={() => toggleBranch(row.id)}
+            >
+              <span>
+                {highlightParts(String(row[f.key]), local).map((seg, i) =>
+                  seg.hit ? (
+                    <mark className="tree-hit" key={i}>
+                      {seg.text}
+                    </mark>
+                  ) : (
+                    seg.text
+                  ),
+                )}
+              </span>
+            </button>
+          </div>
+        )
+      ) : isUser && f.key === 'realName' && row[f.key] ? (
+        <span className="user-cell">
+          <span
+            className={'user-chip t' + (String(row[f.key]).charCodeAt(0) % 4)}
+            data-initial={String(row[f.key]).slice(0, 1).toUpperCase()}
+            aria-hidden="true"
+          />
+          <Value field={f} value={row[f.key]} />
+        </span>
+      ) : isUser && f.key === 'roleNames' && row[f.key] ? (
+        Tag ? (
+          <Tag tone="brand">
+            <Value field={f} value={row[f.key]} />
+          </Tag>
+        ) : (
+          <span className="role-pill">
+            <Value field={f} value={row[f.key]} />
+          </span>
+        )
+      ) : (
+        <Value field={f} value={row[f.key]} />
+      ),
+  }))
+  const bulk = !r.tree && !r.single && !r.readonly && can('delete')
+  // Align the last fully visible field with the fixed actions on phones.
+  if (!wide && gridWidth && gridWidth < 520 && cols.length) {
+    const space = gridWidth - (bulk ? 44 : 0) - (sample.length ? width : 0) - 2
+    const minimum = shown.map((f, i) => {
+      if (i === 0 && r.tree) return 124
+      if (isDict && f.key === 'dictValue') return 68
+      if (f.key === 'enable') return 72
+      if (/time$|date$/i.test(f.key)) return 182
+      return Math.max(96, f.label.length * 15 + 48)
+    })
+    const [first, second] = cols
+    if (second && minimum[0] + minimum[1] <= space) {
+      const usable = space
+      const firstShare = isDict && first.key === 'dictName' ? 0.65 : 0.48
+      first.width = Math.max(
+        minimum[0],
+        Math.min(first.width, usable - minimum[1], Math.round(usable * firstShare)),
+      )
+      second.width = usable - first.width
+    } else {
+      first.width = Math.max(minimum[0], space)
+    }
+  }
+  if (sample.length)
+    cols.push({
+      key: 'actions',
+      title: '操作',
+      width,
+      render: (row: Row) => <Actions items={commands(row)} compact={compact} />,
+    })
+  const fs = filters(r.fields)
+  if (k === 'system/tenant') fs.unshift({ key: 'id_EQ', label: '租户编号', required: false })
+  if (isUser || k === 'system/tenant')
+    fs.splice(2, 0, {
+      key: 'enable_EQ',
+      label: '状态',
+      choices: [
+        { label: '启用', value: '1' },
+        { label: '停用', value: '0' },
+      ],
+      required: false,
+    })
+  if (showOrganizations && orgs.data && !wide) {
+    const nodes = flatten(list(orgs.data))
+    fs.unshift({
+      key: 'orgIdGroup',
+      label: '所属组织',
+      choices: [
+        { label: '全部组织', value: 'org_all' },
+        { label: '未分配组织', value: 'org_null' },
+        ...nodes.map((n) => ({ label: '　'.repeat(n.depth) + n.orgName, value: orgGroup(n) })),
+      ],
+      required: false,
+    })
+  }
+  const dismiss = useRef<null | (() => void)>(null)
+  const done = () => {
+    if (dismiss.current) dismiss.current()
+    else show(undefined)
+    notify('操作成功')
+    select([])
+    if (action?.name === '生成代码' || action?.name === '生成菜单') return
+    cache.invalidateQueries({ queryKey: ['list', k] })
+    if (k === 'system/dict' || isDict) cache.invalidateQueries({ queryKey: ['dict'] })
+    if (r.tree) cache.invalidateQueries({ queryKey: ['tree', k] })
+    if (k === 'system/org') cache.invalidateQueries({ queryKey: ['orgs'] })
+    if (k === 'system/tenant') cache.invalidateQueries({ queryKey: ['tenants'] })
+  }
+  return (
+    <>
+      <div className={'resource' + (hasTree ? ' with-org' : '')} data-density={density}>
+        {hasTree && (
+          <OrgTree
+            nodes={list(orgs.data)}
+            value={filter.orgIdGroup || 'org_all'}
+            pick={(orgIdGroup) => {
+              const v = { ...draft, orgIdGroup }
+              change(v)
+              apply(v)
+            }}
+          />
+        )}
+        <ListPage
+          title={heading ?? r.title}
+          advanced={false}
+          create={
+            can('insert') &&
+            !r.readonly &&
+            !preset.orgIdGroup && (
+              <Button primary onClick={() => add()}>
+                <Plus size={16} />
+                新增
+              </Button>
+            )
+          }
+          query={
+            !!fs.length && (
+              <form
+                className="query"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const reversed = fs.find(
+                    (f) =>
+                      f.key.endsWith('_BEGIN') &&
+                      draft[f.key] &&
+                      draft[f.key.replace(/_BEGIN$/, '_END')] &&
+                      draft[f.key] > draft[f.key.replace(/_BEGIN$/, '_END')],
+                  )
+                  if (reversed) {
+                    warn('开始时间不能晚于结束时间')
+                    expand(true)
+                    return
+                  }
+                  warn('')
+                  apply(draft)
+                  if (page === 1 && !data.isFetching && JSON.stringify(filter) === JSON.stringify(draft))
+                    void data.refetch()
+                }}
+              >
+                {searchError &&
+                  (Alert ? (
+                    <div className="range-error">
+                      <Alert type="error" text={searchError} />
+                    </div>
+                  ) : (
+                    <p className="danger-text range-error" role="alert">
+                      {searchError}
+                    </p>
+                  ))}
+                <Fields fields={fs.slice(0, wide ? 3 : 2)} row={draft} set={change} />
+                {fs.length > (wide ? 3 : 2) && (
+                  <div className="extra-query" data-open={more}>
+                    <div aria-hidden={!more}>
+                      <Fields fields={fs.slice(wide ? 3 : 2)} row={draft} set={change} />
+                    </div>
+                  </div>
+                )}
+                <div className="flex">
+                  <Button primary submit>
+                    <Search size={14} />
+                    查询
+                  </Button>
+                  <Button onClick={resetFilters}>重置</Button>
+                  {fs.length > (wide ? 3 : 2) && (
+                    <button
+                      type="button"
+                      aria-expanded={more}
+                      className="query-more"
+                      onClick={() => expand(!more)}
+                    >
+                      {more ? '收起条件' : '高级查询'}
+                    </button>
+                  )}
+                </div>
+              </form>
+            )
+          }
+          count={r.tree ? treeRows.length : total}
+          toolbar={
+            <div className="flex">
+              {r.tree && (
+                <>
+                  <label className="tree-search local-filter">
+                    <Search size={15} />
+                    <input
+                      type="search"
+                      placeholder="搜索已加载节点"
+                      value={local}
+                      onChange={(e) => find(e.target.value)}
+                    />
+                  </label>
+                  {Object.keys(expanded).length > 0 && (
+                    <button
+                      type="button"
+                      className="selection-reset"
+                      onClick={() => openBranches({})}
+                    >
+                      收起全部
+                    </button>
+                  )}
+                </>
+              )}
+              {!!selected.length && (
+                <button className="selection-reset" onClick={() => select([])}>
+                  取消选择 ({selected.length})
+                </button>
+              )}
+              {!wide && (
+                <Menu
+                  label="列表操作"
+                  items={[
+                    { label: '刷新表格', run: reload },
+                    ...(isTable && can('import')
+                      ? [{ label: '导入数据库表', run: () => act('导入表') }]
+                      : []),
+                    ...(r.excel && !r.list && !preset.orgIdGroup && can('import')
+                      ? [{ label: '导入', run: () => act('导入') }]
+                      : []),
+                    ...(r.excel &&
+                    !r.list &&
+                    !preset.orgIdGroup &&
+                    (can('export') || (k === 'system/op-logs' && can('select')))
+                      ? [{ label: '导出', run: () => task.run(() => excel(k, filter)) }]
+                      : []),
+                    ...(bulk
+                      ? [
+                          {
+                            label: '批量删除',
+                            disabled: !selected.length,
+                            danger: true,
+                            run: () => act('批量删除', { ids: selected }),
+                          },
+                        ]
+                      : []),
+                  ]}
+                >
+                  <button className="query-more">
+                    列表操作 <ChevronRight size={14} />
+                  </button>
+                </Menu>
+              )}
+              <TableTools
+                fields={fields}
+                pinned={r.tree ? fields[0]?.key : undefined}
+                hidden={hidden}
+                hide={hide}
+                density={density}
+                setDensity={setDensity}
+                reload={reload}
+                loading={data.isFetching}
+              />
+              {wide && (
+                <>
+                  {isTable && can('import') && <Button onClick={() => act('导入表')}>导入数据库表</Button>}
+                  {r.excel && !r.list && !preset.orgIdGroup && can('import') && (
+                    <Button onClick={() => act('导入')}>
+                      <Upload size={14} />
+                      导入
+                    </Button>
+                  )}
+                  {r.excel &&
+                    !r.list &&
+                    !preset.orgIdGroup &&
+                    (can('export') || (k === 'system/op-logs' && can('select'))) && (
+                      <Button busy={task.busy} onClick={() => task.run(() => excel(k, filter))}>
+                        <ArrowDownToLine size={14} />
+                        导出
+                      </Button>
+                    )}
+                  {bulk && (
+                    <Button
+                      danger
+                      disabled={!selected.length}
+                      onClick={() => act('批量删除', { ids: selected })}
+                    >
+                      <Trash2 size={14} />
+                      批量删除{selected.length ? ' (' + selected.length + ')' : ''}
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          }
+        >
+          {data.isError ? (
+            <State error={data.error} retry={() => data.refetch()} />
+          ) : (
+            <div
+              className="grid-frame"
+              aria-busy={data.isFetching}
+              ref={(el) => {
+                grid(el)
+                gridEl.current = el
+              }}
+            >
+              {data.isPending ? (
+                <div
+                  className={pending ? 'skeleton' : 'pending-table'}
+                  role="status"
+                  aria-label="正在加载"
+                />
+              ) : (
+                <Grid
+                  rows={treeRows}
+                  loading={pending}
+                  cols={cols}
+                  selected={selected}
+                  select={bulk ? select : undefined}
+                />
+              )}
+            </div>
+          )}
+          {data.isSuccess && !data.isFetching && !treeRows.length && filtered && (
+            <div className="reset-empty">
+              <Button link onClick={resetFilters}>
+                清空筛选并查看全部
+              </Button>
+            </div>
+          )}
+          {!r.tree && (!isDict || total > defaultPageSize || size !== defaultPageSize || page !== 1) && (
+            <footer>
+              <Pager
+                page={page}
+                size={size}
+                total={total}
+                change={(p, s) => {
+                  select([])
+                  turn(p)
+                  limit(s)
+                  if (p !== page && gridEl.current && gridEl.current.getBoundingClientRect().top < 96) {
+                    gridEl.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }
+                }}
+              />
+            </footer>
+          )}
+        </ListPage>
+      </div>
+      {action && (
+        <Dismiss.Provider value={dismiss}>
+          <Dialog resource={r} {...action} done={done} close={() => show(undefined)} />
+        </Dismiss.Provider>
+      )}
+    </>
+  )
+}
