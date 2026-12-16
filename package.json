@@ -1,0 +1,37 @@
+{
+  "name": "opsli-workspace",
+  "private": true,
+  "packageManager": "pnpm@10.28.2",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev:arco": "pnpm --filter opsli-arco dev",
+    "dev:antd": "pnpm --filter opsli-antd dev",
+    "build": "pnpm -r --if-present build",
+    "typecheck": "tsc --noEmit && pnpm -r --if-present typecheck",
+    "lint": "eslint packages opsli-arco/src opsli-antd/src tests playwright.config.ts vitest.config.mts opsli-*/vite.config.ts workspace.vite.mts",
+    "test": "vitest run --coverage",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vite": "8",
+    "@vitejs/plugin-react": "6",
+    "@types/react": "18",
+    "@types/react-dom": "18",
+    "@types/node": "24",
+    "@types/crypto-js": "4",
+    "eslint": "9",
+    "typescript-eslint": "8",
+    "prettier": "3",
+    "vitest": "4",
+    "@vitest/coverage-v8": "4",
+    "@testing-library/react": "16",
+    "@testing-library/dom": "10",
+    "jsdom": "28",
+    "@playwright/test": "1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  }
+}

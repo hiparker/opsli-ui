@@ -25,3 +25,7 @@ package-lock.json
 ### script ###
 /git-pull.sh
 /git-push.sh
+**/dist/
+coverage/
+playwright-report/
+test-results/

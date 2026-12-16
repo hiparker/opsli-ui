@@ -1,0 +1,7 @@
+packages:
+  - opsli-arco
+  - opsli-antd
+  - packages/*
+onlyBuiltDependencies:
+  - esbuild
+  - '@parcel/watcher'
