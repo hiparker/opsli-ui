@@ -1,0 +1,12 @@
+{
+  "name": "@opsli/core",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@opsli/shared": "workspace:*",
+    "zustand": "5",
+    "react": "18.3.1",
+    "@tanstack/react-query": "5"
+  }
+}

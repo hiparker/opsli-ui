@@ -1,0 +1,14 @@
+{
+  "name": "@opsli/api",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@opsli/core": "workspace:*",
+    "@opsli/shared": "workspace:*",
+    "axios": "1",
+    "jsencrypt": "3",
+    "crypto-js": "4",
+    "lossless-json": "4"
+  }
+}
