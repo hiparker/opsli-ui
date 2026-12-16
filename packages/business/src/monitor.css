@@ -1,0 +1,488 @@
+.monitor {
+  font-variant-numeric: tabular-nums;
+  container: monitor / inline-size;
+}
+.monitor .heading {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.monitor-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: var(--radius);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--sub);
+}
+.live-badge i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent);
+}
+.monitor-actions {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.auto-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--sub);
+  cursor: pointer;
+}
+.trend-caption,
+.disk-count,
+.metric-note,
+.disk-labels,
+.disk-name span {
+  font-size: 12.5px;
+  color: var(--sub);
+}
+.monitor-grid,
+.monitor-metrics {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.monitor-grid {
+  grid-template-columns: minmax(0, 1.85fr) minmax(320px, 1fr);
+}
+.monitor-metrics {
+  grid-column: 1/-1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.monitor-grid .board {
+  margin: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+}
+.monitor-grid h2 {
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--ink);
+  margin: 0;
+}
+.panel-head {
+  margin-bottom: 12px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.head-group {
+  gap: 10px;
+  align-items: center;
+}
+
+/* KPI Metric Cards */
+.metric-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.metric-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.metric-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.metric-label h2 {
+  font-size: 13.5px;
+  color: var(--sub);
+  font-weight: 500;
+}
+.metric-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--metric);
+  background: color-mix(in srgb, var(--metric) 12%, transparent);
+}
+.metric-status {
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 4px;
+  flex: none;
+}
+.metric-status.ok {
+  color: var(--ok);
+  background: var(--ok-bg);
+}
+.metric-status.warn {
+  color: var(--warn);
+  background: var(--warn-bg);
+}
+.metric-status.danger {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+.metric-status.idle {
+  color: var(--sub);
+  background: var(--surface-subtle);
+}
+.metric-value-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.metric-tile strong {
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+  color: var(--ink);
+}
+.metric-tile small {
+  margin-left: 2px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--sub);
+}
+.metric-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+.metric-track > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--metric);
+  transition: width 360ms var(--ease);
+}
+
+/* Trend & Capacity */
+.trend {
+  display: flex;
+  flex-direction: column;
+}
+.trend-plot {
+  flex: auto;
+  min-height: 224px;
+  margin: 4px 0 6px;
+}
+.trend-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.trend-legend button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  white-space: nowrap;
+  color: var(--ink);
+  padding: 3px 9px;
+  border-radius: var(--radius);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+}
+.trend-legend button:hover {
+  border-color: var(--line-strong);
+}
+.trend-legend button::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--metric);
+}
+.trend-legend button[aria-pressed='false'] {
+  opacity: 0.48;
+}
+.trend-legend button[aria-pressed='false']::before {
+  background: var(--muted-ink);
+}
+.trend-caption {
+  font-size: 12px;
+  text-align: center;
+}
+.capacity {
+  display: flex;
+  flex-direction: column;
+}
+.capacity-list {
+  display: grid;
+  gap: 14px;
+  margin-top: 2px;
+}
+.capacity-item {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+}
+.capacity-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.capacity-name i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--metric);
+}
+.capacity-val {
+  font-size: 12.5px;
+  color: var(--sub);
+}
+.capacity-val b {
+  display: inline-block;
+  text-align: right;
+  min-width: 4em;
+  color: var(--ink);
+  font-weight: 600;
+}
+.capacity-link {
+  color: var(--brand);
+  font-size: 12.5px;
+  padding: 2px 9px;
+  border-radius: var(--radius);
+  background: var(--tint);
+}
+.capacity-link:hover {
+  background: var(--tint-strong);
+}
+.capacity-track {
+  margin-top: 9px;
+  height: 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line) 85%, transparent);
+  overflow: hidden;
+}
+.capacity-track > div {
+  background: var(--metric);
+  height: 100%;
+  border-radius: 999px;
+  transition: width 360ms var(--ease);
+}
+
+/* Server Info & Runtime Grid */
+.system-facts {
+  margin-top: 8px;
+}
+.system-facts > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+}
+.system-facts > div + div,
+.disk-row + .disk-row {
+  border-top: 1px solid var(--line);
+}
+.system-facts span:first-child {
+  color: var(--sub);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.system-facts span + span {
+  text-align: right;
+  font-size: 13.5px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.system-facts .fact-code span + span {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+}
+.runtime-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 20px;
+  margin-top: 14px;
+}
+.runtime-grid > div {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+}
+.runtime-grid > div + div {
+  border-top: 1px solid var(--line);
+}
+
+/* Disk Space */
+.disk-info,
+.runtime {
+  grid-column: 1/-1;
+}
+.disk-list {
+  margin-top: 4px;
+}
+.disk-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.45fr) minmax(146px, 0.9fr) minmax(96px, 0.5fr);
+  align-items: center;
+  gap: 24px;
+  padding: 12px 0;
+}
+.disk-row:last-child {
+  padding-bottom: 0;
+}
+.disk-row > span {
+  text-align: right;
+  font-size: 13.5px;
+}
+.disk-free {
+  font-weight: 500;
+  color: var(--ink);
+}
+.disk-labels span:nth-child(-n + 2) {
+  text-align: left;
+}
+.disk-name {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+}
+.disk-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--brand);
+  background: var(--tint);
+}
+.disk-name b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.disk-name div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.disk-name span {
+  display: block;
+  font-size: 12px;
+}
+.disk-meter {
+  display: grid;
+  grid-template-columns: 1fr 4em;
+  gap: 12px;
+  align-items: center;
+  text-align: right;
+}
+.disk-meter > div,
+.disk-meter i {
+  background: var(--surface-subtle);
+  height: 7px;
+  border-radius: 999px;
+  display: block;
+  overflow: hidden;
+}
+.disk-meter > span {
+  font-size: 13px;
+  font-weight: 500;
+}
+.disk-meter i {
+  background: var(--brand);
+  transition: width 0.35s var(--ease);
+}
+.runtime summary {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  gap: 8px;
+  font-size: 14.5px;
+  font-weight: 500;
+}
+.runtime summary::-webkit-details-marker {
+  display: none;
+}
+.runtime[open] summary svg {
+  transform: rotate(90deg);
+}
+
+@container monitor (max-width:960px) {
+  .monitor-grid .board {
+    padding: 16px;
+  }
+  .monitor-grid,
+  .monitor-metrics {
+    gap: 12px;
+  }
+  .monitor-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(268px, 0.72fr);
+  }
+  .runtime-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container monitor (max-width:810px) {
+  .monitor-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .disk-row {
+    gap: 14px;
+  }
+}
+@container monitor (max-width:670px) {
+  .monitor-actions {
+    gap: 8px;
+  }
+  .monitor-metrics {
+    grid-template-columns: 1fr;
+  }
+  .runtime-grid {
+    grid-template-columns: 1fr;
+  }
+  .disk-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .disk-labels {
+    display: none;
+  }
+  .disk-row > span {
+    display: flex;
+    justify-content: space-between;
+  }
+  .disk-row > span::before {
+    content: '已用 / 总容量';
+    color: var(--sub);
+    font-weight: 400;
+  }
+  .disk-row > span:last-child::before {
+    content: '可用空间';
+  }
+  .trend-legend {
+    gap: 6px;
+  }
+}

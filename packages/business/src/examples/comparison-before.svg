@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+  <defs>
+    <linearGradient id="bgLight" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f6f9ff"/>
+      <stop offset="100%" stop-color="#e8effc"/>
+    </linearGradient>
+    <pattern id="gridLight" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#dbe5f7" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="960" height="540" fill="url(#bgLight)"/>
+  <rect width="960" height="540" fill="url(#gridLight)"/>
+  <rect x="48" y="42" width="864" height="456" rx="16" fill="#ffffff" stroke="#d5e0f2" stroke-width="2"/>
+  <rect x="48" y="42" width="196" height="456" rx="16" fill="#f8faff" stroke="#e2eaf7" stroke-width="1"/>
+  <rect x="76" y="72" width="128" height="24" rx="6" fill="#165dff"/>
+  <rect x="76" y="124" width="140" height="14" rx="4" fill="#d7e3fc"/>
+  <rect x="76" y="156" width="112" height="14" rx="4" fill="#e8eefb"/>
+  <rect x="76" y="188" width="126" height="14" rx="4" fill="#e8eefb"/>
+  <rect x="76" y="220" width="96" height="14" rx="4" fill="#e8eefb"/>
+  <rect x="272" y="72" width="190" height="108" rx="12" fill="#f3f7ff" stroke="#d7e3fc"/>
+  <rect x="484" y="72" width="190" height="108" rx="12" fill="#f3f7ff" stroke="#d7e3fc"/>
+  <rect x="696" y="72" width="190" height="108" rx="12" fill="#f3f7ff" stroke="#d7e3fc"/>
+  <circle cx="312" cy="116" r="18" fill="#165dff" opacity="0.18"/>
+  <circle cx="524" cy="116" r="18" fill="#00b42a" opacity="0.18"/>
+  <circle cx="736" cy="116" r="18" fill="#ff7d00" opacity="0.18"/>
+  <rect x="272" y="206" width="614" height="258" rx="12" fill="#fbfcff" stroke="#e2eaf7"/>
+  <path d="M 304 410 C 370 350, 420 385, 495 315 C 570 250, 640 310, 725 255 C 780 220, 825 245, 854 225" fill="none" stroke="#165dff" stroke-width="5" stroke-linecap="round"/>
+  <path d="M 304 426 C 370 390, 440 400, 515 360 C 590 320, 665 340, 745 305 C 795 282, 825 292, 854 280" fill="none" stroke="#14c9c9" stroke-width="4" stroke-linecap="round"/>
+  <text x="296" y="242" fill="#1d2129" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="600">OPSLI Workbench · Light Theme</text>
+</svg>

@@ -1,0 +1,115 @@
+.log-head-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.log-info {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 22px;
+}
+.log-item {
+  display: grid;
+  grid-template-columns: 5em minmax(0, 1fr) 24px;
+  gap: 6px;
+  align-items: start;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 24px;
+}
+.log-label,
+.log-meta summary {
+  color: var(--sub);
+}
+.log-full {
+  grid-column: 1/-1;
+}
+.log-value {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.log-value strong,
+.log-meta summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.log-value pre {
+  color: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  margin: 0;
+}
+.log-value strong + pre {
+  font-size: 13px;
+  color: var(--sub);
+  margin-top: 4px;
+  line-height: 1.55;
+}
+.log-item button {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  color: var(--sub);
+  border-radius: 6px;
+}
+@media (hover: hover) {
+  .log-item:not(:hover, :focus-within) button {
+    opacity: 0;
+  }
+}
+.log-item button:hover,
+.log-item button:focus-visible {
+  color: var(--brand);
+  background: var(--tint);
+}
+.log-item button.copied {
+  opacity: 1 !important;
+  color: var(--ok);
+  background: var(--ok-bg);
+}
+.log-meta summary {
+  cursor: pointer;
+  width: fit-content;
+  margin-top: 14px;
+  font-size: 13px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+}
+.log-meta summary:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+.log-meta summary::-webkit-details-marker {
+  display: none;
+}
+.log-meta[open] summary svg {
+  transform: rotate(90deg);
+}
+@media (max-width: 740px) {
+  .log-head-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.log-info {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .log-item {
+    padding: 8px 0;
+  }
+}

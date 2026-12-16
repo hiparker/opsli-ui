@@ -1,0 +1,357 @@
+.step-footer,
+.wizard-tools,
+.wizard-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.step-footer button:first-child {
+  margin-right: auto;
+}
+.step-footer button {
+  white-space: nowrap;
+}
+.wizard-steps {
+  margin: 0 auto 20px;
+  max-width: 720px;
+}
+.wizard-meta-card {
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+}
+.wizard-meta-card .fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin-bottom: 0;
+}
+.wizard-meta-card .fields > label:last-child {
+  grid-column: span 2;
+}
+.wizard-tools {
+  margin: 18px 0 12px;
+}
+.wizard-tools h2 {
+  margin: 0;
+  margin-right: auto;
+  font-size: 14.5px;
+  font-weight: 500;
+}
+.wizard-tools input {
+  width: 210px;
+}
+.wizard-pager {
+  justify-content: flex-end;
+  color: var(--sub);
+  font-size: 13px;
+  gap: 10px;
+  margin-top: 12px;
+}
+.wizard-pager button,
+.wizard-row button.remove-field {
+  display: grid;
+  place-items: center;
+  height: 28px;
+  width: 28px;
+  border-radius: var(--radius);
+  color: var(--sub);
+}
+.wizard-pager button:hover:not(:disabled),
+.wizard-row button.remove-field:not(:disabled):hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.wizard-pager button:hover:not(:disabled) {
+  background: var(--tint);
+  color: var(--brand);
+}
+.wizard .field-rows {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--paper);
+}
+.wizard-row {
+  display: grid;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13.5px;
+  grid-template-columns: 20px minmax(112px, 1.25fr) minmax(132px, 1.55fr) minmax(110px, 1.05fr) 68px 68px 72px 72px 62px 28px;
+  transition: background-color var(--fast);
+}
+.wizard-row:last-child {
+  border-bottom: 0;
+}
+.wizard-row:not(.field-titles):hover {
+  background: color-mix(in srgb, var(--surface-subtle) 85%, transparent);
+}
+.wizard-row.step1 {
+  grid-template-columns: 20px 1.4fr 0.9fr 0.9fr 1.2fr 1.2fr;
+}
+.wizard-row.step2 {
+  grid-template-columns: 20px 1.25fr 1fr 1.15fr 1.6fr;
+}
+.wizard-row > *,
+.wizard-row label > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.wizard-row .native {
+  width: 100%;
+  padding-inline: 8px;
+}
+
+/* Clean spreadsheet-like inputs inside the field table */
+.wizard-row:not(.field-titles) :is(input.native, .arco-input-inner-wrapper, .arco-select-view, .ant-input, .ant-input-affix-wrapper, .ant-select-selector, .ant-input-number) {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  border-radius: 5px;
+  height: 30px;
+  min-height: 30px;
+}
+.wizard-row:not(.field-titles) :is(input.native, .arco-input-inner-wrapper, .arco-select-view, .ant-input, .ant-input-affix-wrapper, .ant-select-selector, .ant-input-number):hover {
+  background: var(--surface-subtle) !important;
+  border-color: var(--line) !important;
+}
+.wizard-row:not(.field-titles) :is(input.native:focus, .arco-input-inner-wrapper:focus-within, .arco-select-focused .arco-select-view, .ant-input:focus, .ant-input-affix-wrapper-focused, .ant-select-focused .ant-select-selector, .ant-input-number-focused) {
+  background: var(--paper) !important;
+  border-color: var(--brand) !important;
+  box-shadow: 0 0 0 2px var(--ring) !important;
+}
+.wizard-row label > span:first-child {
+  display: none;
+}
+.wizard-row label:focus-within > span:first-child {
+  color: var(--brand);
+}
+.wizard-row .field-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.wizard-row.field-titles {
+  background: var(--surface-subtle);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--sub);
+  padding-block: 10px;
+}
+.wizard-row .ant-select,
+.wizard-row .arco-select,
+.wizard-row .ant-input-number,
+.wizard-row .arco-input-number {
+  width: 100%;
+}
+.wizard-row .ant-select-selection-wrap {
+  min-width: 0;
+}
+.wizard-row.invalid {
+  background: color-mix(in srgb, var(--danger) 7%, transparent);
+}
+.wizard-tools .muted {
+  font-size: 12.5px;
+  font-weight: 400;
+  margin-left: 6px;
+}
+.wizard-row .remove-field:disabled {
+  opacity: 0.25;
+}
+.wizard-row label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  .wizard-meta-card {
+    padding: 12px;
+  }
+  .wizard-meta-card .fields,
+  .wizard .fields,
+  .wizard .wizard-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .wizard-meta-card .fields > label:last-child {
+    grid-column: 1 / -1;
+  }
+  .wizard .field-titles {
+    display: none;
+  }
+  .wizard-row .field-name {
+    grid-column: 1/-1;
+  }
+  .wizard-row label > span:first-child {
+    display: block;
+    font-size: 12.5px;
+  }
+  .wizard .wizard-tools input {
+    width: 100%;
+    order: 3;
+  }
+  .wizard-row:not(.field-titles) :is(input.native, .arco-input-inner-wrapper, .arco-select-view, .ant-input, .ant-select-selector, .ant-input-number) {
+    background: var(--surface-subtle) !important;
+    border-color: var(--line) !important;
+    height: var(--control);
+    min-height: var(--control);
+  }
+}
+@media (max-width: 560px) {
+  .wizard-steps .arco-steps-item-title,
+  .wizard-steps .ant-steps-item-title {
+    font-size: 12px !important;
+  }
+  .wizard-steps {
+    margin-bottom: 14px;
+  }
+  .step-footer {
+    gap: 6px;
+  }
+  .step-footer button {
+    padding-inline: 10px !important;
+  }
+}
+
+.wizard-row.drop-target {
+  background: var(--tint);
+  box-shadow: inset 0 2px var(--brand);
+}
+.move-field,
+.move-buttons button {
+  display: grid;
+  place-items: center;
+  color: var(--muted-ink);
+  height: 28px;
+  cursor: grab;
+}
+.move-field:hover,
+.move-buttons button:not(:disabled):hover {
+  color: var(--brand);
+}
+.move-buttons {
+  display: flex;
+  gap: 8px;
+  grid-column: 1/-1;
+}
+.move-buttons button {
+  width: 32px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.move-buttons button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.field-name small {
+  display: block;
+  color: var(--sub);
+  font-size: 12px;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.table-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  margin-bottom: 12px;
+}
+.table-summary span:first-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.table-summary span + span {
+  display: flex;
+  align-items: center;
+  flex: none;
+  color: var(--brand);
+  font-size: 13px;
+}
+.table-summary[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.move-buttons span {
+  font-size: 13px;
+  color: var(--sub);
+  align-self: center;
+  margin-right: auto;
+}
+@media (max-width: 900px) {
+  .wizard .wizard-row {
+    position: relative;
+    padding: 10px;
+    gap: 8px 10px;
+  }
+  .wizard-row.step0 .move-buttons {
+    padding-right: 38px;
+  }
+  .wizard-row .remove-field {
+    position: absolute;
+    right: 8px;
+    top: 8px;
+  }
+  .wizard-row label {
+    gap: 4px;
+    font-size: 13px;
+  }
+  .wizard-tools {
+    margin: 10px 0;
+  }
+  .wizard-pager {
+    margin-top: 8px;
+  }
+  .wizard-pager button {
+    width: 34px;
+    height: 32px;
+    background: var(--bg);
+  }
+}
+
+.generate-review {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.generate-review > div {
+  display: block;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
+}
+.generate-review > div:nth-child(-n + 2) {
+  background: var(--tint);
+  color: var(--brand);
+  font-weight: 600;
+}
+.generate-review dt {
+  color: var(--sub);
+  font-size: 12.5px;
+  margin-bottom: 3px;
+  font-weight: 400;
+}
+.generate-review dd {
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .generate-review > div {
+    padding: 8px 10px;
+  }
+}
