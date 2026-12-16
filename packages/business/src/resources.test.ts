@@ -86,6 +86,22 @@ describe('动态表单', () => {
     const f = parseFields('a!:名称::LIKE b:区间:date:RANGE c:状态:@status d:生效:bool')
     expect(filters(f).map((x) => x.key)).toEqual(['a_LIKE', 'b_BEGIN', 'b_END'])
     expect(filters([{ ...f[0], readonly: true }])[0]).toMatchObject({ readonly: false, required: false })
+    expect(
+      filters([
+        {
+          ...f[0],
+          hint: '仅编辑提示',
+          rule: 'general',
+          min: 1,
+          max: 10,
+          maxNum: 99,
+          prefix: 'sys_',
+          group: '基础',
+          span: 2,
+          readonlyOnEdit: true,
+        },
+      ])[0],
+    ).toEqual({ key: 'a_LIKE', label: '名称', filter: 'LIKE', readonly: false, required: false })
     expect(f[2].dict).toBe('status')
     expect(f[3].choices).toHaveLength(2)
     expect(columns(users)[0].key).toBe('enable')

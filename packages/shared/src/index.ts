@@ -151,17 +151,24 @@ export function validateAll(fields: Field[], row: Row): Record<string, string> {
   return result
 }
 export function filters(fields: Field[]): Field[] {
-  return fields.flatMap((f) =>
-    !f.filter
-      ? []
-      : f.filter === 'RANGE'
-        ? ['BEGIN', 'END'].map((k, i) => ({
-            ...f,
-            readonly: false,
-            key: f.key + '_' + k,
-            label: f.label + (i ? '至' : '从'),
-            required: false,
-          }))
-        : [{ ...f, readonly: false, key: f.key + '_' + f.filter, required: false }],
-  )
+  return fields.flatMap((f) => {
+    if (!f.filter) return []
+    const base: Field = {
+      key: f.key,
+      label: f.label,
+      ...(f.kind && f.kind !== 'textarea' && f.kind !== 'password' ? { kind: f.kind } : {}),
+      filter: f.filter,
+      ...(f.choices ? { choices: f.choices } : {}),
+      ...(f.dict ? { dict: f.dict } : {}),
+      readonly: false,
+      required: false,
+    }
+    return f.filter === 'RANGE'
+      ? ['BEGIN', 'END'].map((k, i) => ({
+          ...base,
+          key: f.key + '_' + k,
+          label: f.label + (i ? '至' : '从'),
+        }))
+      : [{ ...base, key: f.key + '_' + f.filter }]
+  })
 }
