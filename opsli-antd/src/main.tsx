@@ -240,21 +240,19 @@ function AntdTabBar({
 const kit: Kit = {
   ListPage,
   LoginPage,
-  LoginDialog: import.meta.env.DEV
-    ? ({ title, close, children }) => (
-        <Modal
-          open
-          centered
-          mask={{ closable: false }}
-          width="min(560px, 94vw)"
-          title={title}
-          onCancel={close}
-          footer={null}
-        >
-          {children}
-        </Modal>
-      )
-    : undefined,
+  LoginDialog: ({ title, close, children }) => (
+    <Modal
+      open
+      centered
+      mask={{ closable: false }}
+      width="min(560px, 94vw)"
+      title={title}
+      onCancel={close}
+      footer={null}
+    >
+      {children}
+    </Modal>
+  ),
   edition: 'antd',
   Provider: ({ dark, color, children }) => (
     <ConfigProvider

@@ -256,23 +256,21 @@ function ArcoTabBar({
 const kit: Kit = {
   ListPage,
   LoginPage,
-  LoginDialog: import.meta.env.DEV
-    ? ({ title, close, children }) => (
-        <Modal
-          visible
-          focusLock
-          autoFocus
-          escToExit
-          maskClosable={false}
-          style={{ width: 'min(560px, 94vw)' }}
-          title={title}
-          onCancel={close}
-          footer={null}
-        >
-          {children}
-        </Modal>
-      )
-    : undefined,
+  LoginDialog: ({ title, close, children }) => (
+    <Modal
+      visible
+      focusLock
+      autoFocus
+      escToExit
+      maskClosable={false}
+      style={{ width: 'min(560px, 94vw)' }}
+      title={title}
+      onCancel={close}
+      footer={null}
+    >
+      {children}
+    </Modal>
+  ),
   edition: 'arco',
   Provider: ({ color, children }) => (
     <ConfigProvider locale={zh} theme={{ primaryColor: color }}>
