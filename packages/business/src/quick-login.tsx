@@ -3,7 +3,7 @@ import { ArrowRight, LockKeyhole } from 'lucide-react'
 import { useUI } from './ui'
 import './quick-login.css'
 
-// 仅开发模式加载，与 Vue 2 LoginTips 的初始化账号保持一致
+// 与 Vue 2 LoginTips 的初始化演示账号保持一致
 const accounts = [
   ['system', '超级管理员', '演示环境不可用'],
   ['admin', '系统管理员', ''],
@@ -52,7 +52,7 @@ export default function QuickLogin({ busy, select }: Props) {
       </button>
       {open && LoginDialog && (
         <LoginDialog title="快速登录" close={close}>
-          <p className="quick-hint">仅开发环境可用，选择演示账号直接登录</p>
+          <p className="quick-hint">演示环境快速体验，选择预设账号直接登录</p>
           <div className="quick-accounts">
             {accounts.map(([name, role, scope]) => {
               const locked = name === 'system'

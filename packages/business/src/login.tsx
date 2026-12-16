@@ -7,7 +7,7 @@ import { validate } from '@opsli/shared'
 import { ArrowRight, ArrowUpRight, Code2, Table2 } from 'lucide-react'
 import mark from './brand/opsli.svg'
 
-const QuickLogin = import.meta.env.DEV ? lazy(() => import('./quick-login')) : null
+const QuickLogin = lazy(() => import('./quick-login'))
 
 export function Brand({ tag }: { tag?: string }) {
   return (

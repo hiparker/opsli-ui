@@ -53,7 +53,6 @@ export function isolateEdition(edition: 'arco' | 'antd'): Plugin {
             id.includes(other) ||
             id.includes('/packages/business/src/demo.') ||
             id.includes('/packages/business/src/examples/') ||
-            id.includes('/packages/business/src/quick-login.') ||
             id.includes('/vue-admin-better/') ||
             id.includes('/packages/testing/')
           )
