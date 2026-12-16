@@ -1,0 +1,1017 @@
+import { test, expect, type Locator, type Page } from '@playwright/test'
+import { generateKeyPairSync } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { paths, testUser, testMenus } from '../../packages/testing/src'
+const fixture = process.env.OPSLI_E2E_FIXTURE
+async function enter(page: Page) {
+  const { principal, password } = JSON.parse(readFileSync(fixture!, 'utf8'))
+  await page.getByPlaceholder('用户名 / 手机号 / 邮箱').fill(principal)
+  await page.locator('input[type=password]').fill(password)
+  await page.locator('form button[type=submit]').click()
+  await expect(page.locator('.shell')).toBeVisible({ timeout: 15000 })
+  await expect(page.locator('.chart canvas').first()).toBeVisible()
+}
+async function view(page: Page, path: string) {
+  await page.goto('/#' + path)
+  const active = page.locator('main.content > div[data-route="' + path + '"]:visible')
+  await expect(active, path).toBeVisible()
+  return active
+}
+test('三种登录入口和移动布局', async ({ page }, info) => {
+  await page.goto('/')
+  const favicon = await page.locator('link[rel="icon"]').evaluate((el: HTMLLinkElement) => el.href)
+  const iconResponse = await page.request.get(favicon)
+  expect(await iconResponse.body()).toEqual(readFileSync('packages/business/src/public/favicon.ico'))
+  for (const width of [1440, 820, 390]) {
+    await page.setViewportSize({ width, height: 880 })
+    await expect(page.getByText('欢迎登录')).toBeVisible()
+    const logo = page.locator('.login .brand img:visible')
+    await expect(logo).toBeVisible()
+    await expect(logo).toHaveAttribute('src', /\/opsli\.svg(\?|$)/)
+    await expect(logo).toHaveJSProperty('naturalWidth', 275)
+    await expect(logo).toHaveJSProperty('naturalHeight', 275)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(width)
+    if (process.env.OPSLI_SHOTS)
+      await page.screenshot({ path: process.env.OPSLI_SHOTS + '/' + info.project.name + width + '.png' })
+  }
+  for (const name of ['邮箱', '手机']) {
+    await page.getByRole('button', { name: name + '验证码' }).click()
+    await expect(page.getByText('发送验证码')).toBeVisible()
+  }
+  await page.getByText('注册演示').click()
+  await expect(page.getByText('模拟注册')).toBeVisible()
+  await page.getByPlaceholder('用户名').fill('demo')
+  await page.getByPlaceholder('手机号').fill('13900000000')
+  await page.getByText('发送验证码').click()
+  const code = (await page.locator('output').innerText()).slice(-6)
+  await page.getByPlaceholder('手机验证码').fill(code)
+  await page.locator('input[type=password]').fill('Test1234')
+  await page.getByRole('button', { name: /^注\s*册$/ }).click()
+  await expect(page.getByText('注册成功')).toBeVisible()
+})
+test('开发模式快速登录可关闭、重开，触发验证码时保留手动验证', async ({ page }) => {
+  const key = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    .publicKey.export({ type: 'spki', format: 'der' })
+    .toString('base64')
+  let attempts = 0
+  await page.route('**/opsli-boot/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/login')) {
+      attempts++
+      expect(route.request().postDataJSON().encryptData).toBeTruthy()
+      return route.fulfill({ json: { code: 400, msg: '请继续验证' } })
+    }
+    const data = url.pathname.endsWith('/slipCount') ? { curr: 3, base: 3 } : key
+    await route.fulfill({ json: { code: 0, data } })
+  })
+  await page.goto('/')
+  const accounts = page.locator('.quick-accounts')
+  await expect(accounts).toBeVisible()
+  await expect(accounts.getByRole('button')).toHaveCount(6)
+  await expect(accounts.getByRole('button', { name: /超级管理员/ })).toBeDisabled()
+  for (const [width, height] of [
+    [375, 667],
+    [680, 320],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(accounts.getByRole('button').last()).toBeInViewport({ ratio: 1 })
+  }
+  await page.keyboard.press('Escape')
+  await expect(accounts).toBeHidden()
+  await page.getByRole('button', { name: '快速登录' }).click()
+  await accounts.getByRole('button', { name: /系统管理员/ }).click()
+  await expect(page.getByPlaceholder('用户名 / 手机号 / 邮箱')).toHaveValue('admin')
+  await expect(page.getByPlaceholder('验证码')).toBeVisible()
+  await page.getByRole('button', { name: '快速登录' }).click()
+  await accounts.getByRole('button', { name: /部门管理员/ }).click()
+  await expect(page.getByPlaceholder('用户名 / 手机号 / 邮箱')).toHaveValue('dept')
+  await expect(page.getByPlaceholder('验证码')).toBeVisible()
+  expect(attempts).toBe(1)
+})
+test('手动输入不被快速登录打断，账号和密码只显示外层焦点框', async ({ page }) => {
+  await page.clock.install()
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: '快速登录' })).toBeVisible()
+  const account = page.getByPlaceholder('用户名 / 手机号 / 邮箱')
+  await account.fill('a')
+  await page.clock.fastForward(2500)
+  await expect(page.locator('.quick-accounts')).toBeHidden()
+  for (const input of [account, page.locator('input[type=password]')]) {
+    await input.focus()
+    await expect(input).toHaveCSS('outline-style', 'none')
+    const wrapper = input.locator('..')
+    await expect(wrapper).toHaveCSS('height', '44px')
+    await expect(wrapper).toHaveCSS('border-top-color', 'rgb(22, 93, 255)')
+  }
+})
+test('菜单、权限、版本冲突和过期', async ({ page }, info) => {
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  let version = 0
+  await page.route('**/opsli-boot/**', async (route) => {
+    const request = route.request(),
+      p = new URL(request.url()).pathname.split('/').pop()
+    const data: Record<string, unknown> = {
+      getInfo: testUser,
+      findMenuTree: testMenus,
+      findPage: {
+        total: 1,
+        rows: [{ roleName: '设计', roleCode: 'design', version: 4, id: '2', dataScope: '1', label: '1' }],
+      },
+      getDictListByCode: [],
+    }
+    if (p === 'update') version = request.postDataJSON().version
+    await route.fulfill({ json: { code: p === 'update' ? 10107 : 0, data: data[p!] } })
+  })
+  await page.goto('/#/roles')
+  const mark = page.locator('.sidebar .brand img')
+  await expect(mark).toBeVisible()
+  await expect(mark).toHaveJSProperty('naturalWidth', 275)
+  await page.getByTitle('切换主题').click()
+  await expect(page.locator('body')).toHaveClass(/dark/)
+  await expect(mark).toBeVisible()
+  if (process.env.OPSLI_SHOTS)
+    await page.screenshot({ path: process.env.OPSLI_SHOTS + '/' + info.project.name + '-dark.png' })
+  await expect(page.getByText('新增', { exact: true })).toHaveCount(0)
+  await page.getByText('编辑', { exact: true }).first().click()
+  const edit = page.getByPlaceholder('角色名称').last()
+  await edit.fill('保留修改')
+  await page.setViewportSize({ width: 390, height: 320 })
+  const content = page.locator('.panel-content:visible').last()
+  await expect.poll(() => content.evaluate((el) => el.clientWidth)).toBeGreaterThan(300)
+  await expect(content).toHaveCSS('overflow-y', 'visible')
+  await expect(content).toHaveCSS('max-height', 'none')
+  await expect(page.locator('.arco-modal-content:visible, .ant-modal-body:visible').last()).toHaveCSS(
+    'overflow-y',
+    'visible',
+  )
+  await page
+    .getByRole('button', { name: /保\s*存/ })
+    .last()
+    .click()
+  await expect(page.getByRole('alert')).toContainText('已保留')
+  await expect(edit).toHaveValue('保留修改')
+  expect(version).toBe(4)
+  await page.route('**/getInfo', (r) => r.fulfill({ json: { code: 402 } }))
+  await page.reload()
+  await expect(page.getByText('欢迎登录')).toBeVisible()
+})
+test('隔离服务登录与菜单巡检', async ({ page }, info) => {
+  test.skip(!fixture, '需要隔离服务账号')
+  const failures: string[] = []
+  page.on('pageerror', (e) => {
+    failures.push(e.message.slice(0, 95))
+    console.log('pageerror', e.message.slice(0, 95))
+  })
+  page.on('response', async (r) => {
+    if (r.url().includes('/opsli-boot/') && r.headers()['content-type']?.includes('json')) {
+      const result = await r.json().catch(() => null)
+      if (result && ![0, 200].includes(result.code)) {
+        failures.push(new URL(r.url()).pathname + ' ' + result.code)
+        console.log(failures.at(-1))
+      }
+    }
+  })
+  await page.goto('/')
+  await enter(page)
+  const shot = async (name: string) => {
+    if (process.env.OPSLI_SHOTS)
+      await page.screenshot({ path: process.env.OPSLI_SHOTS + '/' + info.project.name + name + '.png' })
+  }
+  await expect(page.getByText('快捷入口')).toBeVisible()
+  await expect(page.locator('.chart canvas').first()).toBeVisible()
+  await shot('dash')
+  for (const path of paths) {
+    const main = await view(page, path)
+    await expect(main.locator('h1').first(), path).toBeVisible()
+    await expect(main.getByText('加载中…')).toHaveCount(0)
+    await expect(main.locator('.arco-spin-loading,.ant-spin-spinning')).toHaveCount(0)
+    if (path === '/org/user') {
+      await shot('users')
+      for (const width of [820, 390, 1440]) {
+        await page.setViewportSize({ width, height: 900 })
+        await shot('user' + width)
+        expect
+          .soft(await page.evaluate(() => document.documentElement.scrollWidth))
+          .toBeLessThanOrEqual(width)
+      }
+    }
+  }
+  expect(failures).toEqual([])
+})
+const writes =
+  !!fixture &&
+  process.env.OPSLI_ISOLATED === 'yes' &&
+  /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.OPSLI_BACKEND || '')
+const panel = (page: Page) =>
+  page.locator('.arco-modal:visible,.ant-modal:visible,.opsli-drawer:visible').last()
+async function rowAction(page: Page, row: Locator, name: string) {
+  const direct = row.getByText(name, { exact: true }).filter({ visible: true }).first()
+  const menu = row.getByRole('button', { name: /^更\s*多/ }).first()
+  await expect(direct.or(menu).first()).toBeVisible()
+  if (await direct.isVisible()) return direct.click()
+  await menu.click()
+  await page.getByText(name, { exact: true }).filter({ visible: true }).last().click()
+}
+async function save(page: Page, action = /保\s*存/) {
+  await panel(page).getByRole('button', { name: action }).last().click()
+  await expect(page.getByRole('alert')).toHaveText(/操作成功/)
+  await expect(panel(page)).toHaveCount(0)
+}
+test('隔离库角色授权和租户身份恢复', async ({ page }) => {
+  test.skip(!writes, '限一次性隔离库')
+  await page.goto('/')
+  await enter(page)
+  const main = await view(page, '/org/role')
+  const key = 'qa' + Date.now()
+  await main.getByText('新增', { exact: true }).first().click()
+  await panel(page).getByPlaceholder('角色编号').fill(key)
+  await panel(page).getByPlaceholder('角色名称').fill(key)
+  await save(page)
+  await main.getByPlaceholder('角色名称').fill(key)
+  await main.getByRole('button', { name: /^查\s*询$/ }).click()
+  const row = main.locator('tbody tr').filter({ hasText: key }).first()
+  await rowAction(page, row, '菜单授权')
+  const checks = panel(page).locator('.option input[type=checkbox]')
+  await checks.first().check()
+  await save(page)
+  await rowAction(page, row, '菜单授权')
+  await expect(checks.first()).toBeChecked()
+  await page.keyboard.press('Escape')
+  await rowAction(page, row, '删除')
+  await save(page, /确认删除/)
+  await page.getByTitle('切换租户').click()
+  await panel(page).locator('.ant-select,.arco-select').first().click()
+  await page.locator('.ant-select-item-option:visible,.arco-select-option:visible').first().click()
+  await panel(page).getByText('确认切换').click()
+  await expect(page.getByText('恢复系统管理')).toBeVisible()
+  await expect(page.locator('.tabs')).not.toContainText('角色管理')
+  await page.getByTitle('切换租户').click()
+  await panel(page).getByText('确认切换').click()
+  await expect(page.getByTitle('切换租户')).toHaveText('切换租户')
+})
+test('生成的汽车页面增删改查和下载', async ({ page }) => {
+  test.skip(!writes || !process.env.OPSLI_GENERATED, '需要隔离库生成的示例')
+  await page.goto('/')
+  await enter(page)
+  const main = await view(page, '/gentest/carinfo')
+  await expect(main.locator('h1')).toHaveText('CarUI')
+  const key = 'qa' + Date.now()
+  await main.getByText('新增', { exact: true }).first().click()
+  for (const [label, value] of Object.entries({
+    汽车名称: key,
+    汽车类型: 'SUV',
+    汽车品牌: 'QA',
+    生产日期: '2025-01-02',
+    是否启用: '1',
+  }))
+    await panel(page)
+      .locator('[aria-label="' + label + '"]')
+      .fill(value)
+  await save(page)
+  await main.getByPlaceholder('汽车名称').fill(key)
+  await main.getByRole('button', { name: /^查\s*询$/ }).click()
+  const row = main.locator('tbody tr').filter({ hasText: key }).first()
+  await row.getByText('编辑').click()
+  await panel(page).getByPlaceholder('汽车品牌').fill('QA2')
+  await save(page)
+  await expect(row).toContainText('QA2')
+  const downloaded = page.waitForEvent('download', { timeout: 12000 })
+  await main.getByRole('button', { name: /导\s*出/ }).click()
+  expect((await downloaded).suggestedFilename()).toMatch(/\.xlsx?$/i)
+  await rowAction(page, row, '删除')
+  await save(page, /确认删除/)
+  await expect(row).toHaveCount(0)
+})
+test('日常维护弹窗和开发示例', async ({ page }) => {
+  test.skip(!fixture, '需要隔离服务账号')
+  const errors: string[] = []
+  page.on('pageerror', (err) => errors.push(err.message.slice(0, 90)))
+  page.on('response', async (r) => {
+    if (r.url().includes('/opsli-boot/') && r.headers()['content-type']?.includes('json')) {
+      const result = await r.json().catch(() => null)
+      if (result && ![0, 200].includes(result.code))
+        errors.push(new URL(r.url()).pathname + ' ' + result.code)
+    }
+  })
+  await page.goto('/')
+  await enter(page)
+  await page.getByTitle('切换主题').click()
+  await expect(page.locator('body')).toHaveClass(/dark/)
+  for (const [path, action, check] of [
+    ['/org/user', '角色', '.option'],
+    ['/org/user', '分配组织', '.option'],
+    ['/org/user', '修改密码', 'input[type=password]'],
+    ['/org/org', '组织成员', '.query'],
+    ['/org/tenant', '租户用户', '.query'],
+    ['/system/dict', '明细', '.query'],
+    ['/system/menu', '编辑', '.fields'],
+    ['/deve/generator/creater', '编辑', '.wizard .field-rows'],
+    ['/deve/generator/creater', '生成菜单', '.arco-select,.ant-select'],
+    ['/deve/generator/creater', '生成代码', '.fields'],
+    ['/deve/generator/creater', '导入数据库表', '.arco-select,.ant-select'],
+    ['/deve/generator/template', '编辑', '.cm-editor'],
+    ['/gentest/carinfo', '导入', 'input[type=file]'],
+  ]) {
+    const main = await view(page, path)
+    const origin = main.locator('h1').first()
+    const url = page.url()
+    await rowAction(page, main, action)
+    await expect(panel(page).locator(check).first(), path + action).toBeAttached()
+    await expect(origin).toBeVisible()
+    await expect(page).toHaveURL(url)
+    const drawer =
+      ['分配组织', '组织成员', '租户用户', '明细'].includes(action) || path.endsWith('/template')
+    await expect(panel(page)).toHaveClass(drawer ? /opsli-drawer/ : /arco-modal|ant-modal/)
+    if (drawer)
+      await expect(panel(page).locator('.arco-drawer-content,.ant-drawer-body').first()).toHaveCSS(
+        'overflow-y',
+        'visible',
+      )
+    await page.keyboard.press('Escape')
+    await expect(panel(page)).toHaveCount(0)
+  }
+  const examples = [
+    'icon/awesomeIcon',
+    'icon/colorfulIcon',
+    'icon/remixIcon',
+    'table/comprehensiveTable',
+    'table/inlineEditTable',
+    'map',
+    'websocket',
+    'form',
+    'element',
+    'tree',
+    'card',
+    'betterscroll',
+    'verify',
+    'magnifier',
+    'echarts',
+    'loading',
+    'player',
+    'markdownEditor',
+    'editor',
+    'qrCode',
+    'imgComparison',
+    'backToTop',
+    'codeGenerator',
+    'markdown',
+    'smallComponents',
+    'upload',
+    'sticky',
+    'errorLog',
+  ]
+  for (const example of examples) {
+    const main = await view(page, '/deve/vab/' + example)
+    await expect(main.locator('.demo'), example).toBeVisible()
+    if (example === 'qrCode') await expect(main.locator('svg[role=img]')).toBeVisible()
+  }
+  const shop = await view(page, '/deve/mall/goodsList')
+  await shop.getByText('查看详情', { exact: true }).first().click()
+  for (const text of ['立即购买', '模拟支付']) await panel(page).getByText(text, { exact: true }).click()
+  await expect(panel(page).getByText(/支付成功/)).toBeVisible()
+  await panel(page).getByText('返回列表').click()
+  await expect(panel(page)).toHaveCount(0)
+  expect(errors).toEqual([])
+  await page.getByTitle('退出登录').click()
+  await panel(page)
+    .getByRole('button', { name: /^退\s*出$/ })
+    .click()
+  await expect(page.getByText('欢迎登录')).toBeVisible()
+})
+test('生成器下载对应版本的代码包', async ({ page }, info) => {
+  test.skip(!writes || !process.env.OPSLI_GENERATED, '需要 test_car 和 React 模板')
+  await page.goto('/')
+  await enter(page)
+  const main = await view(page, '/deve/generator/creater')
+  await main.getByPlaceholder('表名', { exact: true }).fill('test_car')
+  await main.getByRole('button', { name: /^查\s*询$/ }).click()
+  const row = main
+    .locator('tbody tr')
+    .filter({ has: page.getByText('test_car', { exact: true }) })
+    .first()
+  await rowAction(page, row, '生成代码')
+  const dialog = panel(page)
+  await expect(dialog.getByPlaceholder('模块名', { exact: true })).toBeVisible()
+  for (const [label, value] of Object.entries({
+    模块名: 'gentest',
+    子模块名: 'carinfo',
+    代码标题: 'CarUI',
+    标题简介: 'Car',
+    作者: 'Test',
+    包路径: 'org.opsli.modulars',
+  }))
+    await dialog.getByPlaceholder(label, { exact: true }).fill(value)
+  await dialog.locator('.ant-select,.arco-select').first().click()
+  const label = info.project.name === 'arco' ? 'ReactArcoDesign' : 'ReactAntDesign'
+  await page
+    .locator('.ant-select-item-option:visible,.arco-select-option:visible')
+    .filter({ hasText: label })
+    .first()
+    .click()
+  await dialog.getByRole('button', { name: '下一步' }).click()
+  await expect(dialog.locator('.generate-review')).toContainText('test_car')
+  await expect(dialog.locator('.generate-review')).toContainText(label)
+  await dialog.getByRole('button', { name: '上一步' }).click()
+  await expect(dialog.getByPlaceholder('模块名', { exact: true })).toHaveValue('gentest')
+  await dialog.getByRole('button', { name: '下一步' }).click()
+  const download = page.waitForEvent('download', { timeout: 12000 })
+  await dialog.getByRole('button', { name: '生成代码' }).click()
+  const file = await download
+  if (process.env.OPSLI_GENERATED_OUTPUT)
+    await file.saveAs(process.env.OPSLI_GENERATED_OUTPUT + '/' + info.project.name + '.zip')
+  expect(file.suggestedFilename()).toMatch(/\.zip$/i)
+  const raw = readFileSync(await file.path())
+  expect(raw.subarray(0, 2).toString()).toBe('PK')
+  expect(raw.includes(Buffer.from('gentest/carinfo/index.tsx'))).toBe(true)
+  expect(raw.includes(Buffer.from('gentest/carinfo/resource.ts'))).toBe(true)
+})
+test('隔离库并发编辑参数拒绝旧版本', async ({ page, context }) => {
+  test.skip(!writes, '限一次性隔离库')
+  await page.goto('/')
+  await enter(page)
+  const main = await view(page, '/system/options')
+  const key = 'qa' + Date.now()
+  await main.getByText('新增', { exact: true }).first().click()
+  for (const [label, value] of Object.entries({ 参数编码: key, 参数名称: key, 参数值: 'initial' }))
+    await panel(page).getByPlaceholder(label).fill(value)
+  await save(page)
+  const other = await context.newPage()
+  const selectRow = async (p: Page) => {
+    const list = p === page ? main : await view(p, '/system/options')
+    await list.getByPlaceholder('参数编码').fill(key)
+    await list.getByRole('button', { name: /^查\s*询$/ }).click()
+    const row = list.locator('tbody tr').filter({ hasText: key }).first()
+    await row.getByText('编辑').click()
+    await expect(panel(p).getByPlaceholder('参数值')).toHaveValue('initial')
+    return row
+  }
+  const row = await selectRow(page)
+  await selectRow(other)
+  await panel(page).getByPlaceholder('参数值').fill('first')
+  await save(page)
+  await panel(other).getByPlaceholder('参数值').fill('second')
+  await panel(other)
+    .getByRole('button', { name: /保\s*存/ })
+    .click()
+  await expect(other.getByRole('alert')).toContainText('已保留')
+  await panel(other).getByRole('button', { name: '查看最新数据' }).click()
+  await expect(panel(other).locator('.conflict')).toContainText('first')
+  await expect(panel(other).getByPlaceholder('参数值')).toHaveValue('second')
+  await other.close()
+  await expect(row).toContainText('first')
+  await rowAction(page, row, '删除')
+  await save(page, /确认删除/)
+  await expect(row).toHaveCount(0)
+})
+test('复制模板、编辑副本和删除副本', async ({ page }) => {
+  test.skip(!writes, '限一次性隔离库')
+  await page.goto('/')
+  await enter(page)
+  const main = await view(page, '/deve/generator/template')
+  const key = 'qa' + Date.now()
+  await rowAction(page, main, '复制')
+  await panel(page).getByPlaceholder('新模板名称').fill(key)
+  await save(page, /复\s*制/)
+  await main.getByPlaceholder('模板名称').fill(key)
+  await main.getByRole('button', { name: /^查\s*询$/ }).click()
+  const row = main.locator('tbody tr').filter({ hasText: key }).first()
+  await row.getByText('编辑').click()
+  await expect(panel(page).locator('.cm-editor')).toBeVisible()
+  await expect(row).toBeVisible()
+  const sheet = page.locator('.opsli-drawer:visible')
+  await sheet.getByText('全屏编辑', { exact: true }).click()
+  await expect(sheet.getByText('退出全屏')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sheet.getByText('全屏编辑')).toBeVisible()
+  await sheet.getByPlaceholder('备注').fill('保存副本')
+  await page.keyboard.press('Escape')
+  const confirm = page.locator('.arco-modal:visible,.ant-modal:visible').last()
+  await expect(confirm).toContainText('放弃未保存')
+  await confirm.getByRole('button', { name: /^取\s*消$/ }).click()
+  await expect(confirm).toHaveCount(0)
+  await expect(sheet.getByPlaceholder('备注')).toHaveValue('保存副本')
+  await save(page)
+  await expect(main.getByPlaceholder('模板名称')).toHaveValue(key)
+  await expect(row).toContainText('保存副本')
+  await rowAction(page, row, '删除')
+  await save(page, /确认删除/)
+  await expect(row).toHaveCount(0)
+})
+test('隔离库新增用户、未分配组织查询和加密删除', async ({ page }) => {
+  test.skip(!writes, '限一次性隔离库')
+  await page.goto('/')
+  await enter(page)
+  const main = await view(page, '/org/user')
+  const suffix = String(Date.now()).slice(-8),
+    key = 'qa' + suffix
+  await main.getByText('新增', { exact: true }).first().click()
+  const password = 'Qa!' + suffix + 'z'
+  for (const [label, value] of Object.entries({
+    用户名: key,
+    姓名: key,
+    工号: key,
+    手机: '139' + suffix,
+    邮箱: key + '@example.com',
+    初始密码: password,
+    确认密码: password,
+  }))
+    await panel(page).getByPlaceholder(label, { exact: true }).fill(value)
+  await save(page)
+  await main.getByRole('button', { name: '未分配组织' }).click()
+  await main.getByPlaceholder('用户名').fill(key)
+  await main.getByRole('button', { name: /^查\s*询$/ }).click()
+  const row = main.locator('tbody tr').filter({ hasText: key }).first()
+  await row.getByText('编辑').click()
+  await panel(page).getByPlaceholder('姓名').fill('改名测试')
+  await save(page)
+  await expect(row).toContainText('改名测试')
+  await rowAction(page, row, '删除')
+  await save(page, /确认删除/)
+  await expect(row).toHaveCount(0)
+})
+test('隔离库字典类型和明细维护', async ({ page }) => {
+  test.skip(!writes, '限一次性隔离库')
+  await page.goto('/')
+  await enter(page)
+  const main = await view(page, '/system/dict')
+  const key = 'qa' + Date.now()
+  await main.getByText('新增', { exact: true }).first().click()
+  await panel(page).getByPlaceholder('字典编号').fill(key)
+  await panel(page).getByPlaceholder('字典名称').fill(key)
+  await save(page)
+  await main.getByPlaceholder('字典编号').fill(key)
+  await main.getByRole('button', { name: /^查\s*询$/ }).click()
+  const row = main.locator('tbody tr').filter({ hasText: key }).first()
+  await rowAction(page, row, '明细')
+  const sheet = page.locator('.opsli-drawer:visible')
+  await expect(sheet).toHaveCount(1)
+  await expect(row).toBeVisible()
+  await sheet.getByText('新增', { exact: true }).click()
+  await expect(page.locator('.arco-modal:visible,.ant-modal:visible')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.arco-modal:visible,.ant-modal:visible')).toHaveCount(0)
+  await expect(sheet).toBeVisible()
+  await sheet.getByText('新增', { exact: true }).click()
+  await panel(page).getByPlaceholder('名称', { exact: true }).fill('字典测试项')
+  await panel(page).getByPlaceholder('值', { exact: true }).fill('item')
+  await panel(page)
+    .getByRole('button', { name: /保\s*存/ })
+    .click()
+  const detail = page
+    .locator('.arco-modal:visible,.ant-modal:visible,.opsli-drawer:visible')
+    .first()
+    .locator('tbody tr')
+    .filter({ hasText: '字典测试项' })
+    .first()
+  await expect(detail).toBeVisible()
+  await detail.getByText('删除').click()
+  await panel(page).getByText('确认删除').click()
+  await expect(page.locator('.arco-modal:visible,.ant-modal:visible,.opsli-drawer:visible')).toHaveCount(1)
+  await expect(detail).toHaveCount(0)
+  await panel(page)
+    .locator('.drawer-actions')
+    .getByRole('button', { name: /^关\s*闭$/ })
+    .click()
+  await expect(panel(page)).toHaveCount(0)
+  await rowAction(page, row, '删除')
+  await save(page, /确认删除/)
+  await expect(row).toHaveCount(0)
+})
+
+test('连续切换、列表恢复、按需展开、短弹框和多尺寸布局', async ({ page }, info) => {
+  test.skip(!fixture, '需要隔离服务账号')
+  await page.goto('/')
+  await enter(page)
+  const main = await view(page, '/org/role')
+  const name = main.getByPlaceholder('角色名称').first()
+  await name.fill('体验校验')
+  for (const path of paths) {
+    const active = await view(page, path)
+    await expect(active.locator('h1').first()).toBeVisible()
+  }
+  await view(page, '/org/role')
+  await expect(name).toHaveValue('体验校验')
+  const tree = await view(page, '/system/menu')
+  const first = tree.locator('.branch button[aria-expanded]').first()
+  const count = tree.locator('tbody tr:visible')
+  await expect(first).toBeVisible()
+  const before = await count.count()
+  await first.click()
+  await expect(first).toHaveAttribute('aria-expanded', 'true')
+  await expect.poll(() => count.count()).toBeGreaterThan(before)
+  await first.click()
+  await expect(count).toHaveCount(before)
+  for (let i = 0; i < 20; i++) await view(page, i % 2 ? '/org/role' : '/system/menu')
+  await expect(name).toHaveValue('体验校验')
+  expect(await page.locator('[data-route]').count()).toBeLessThanOrEqual(6)
+  const user = await view(page, '/org/user')
+  await expect(user.locator('tbody tr:visible').first()).toBeVisible()
+  const sizes = [
+    [1920, 1080],
+    [1440, 900],
+    [1366, 768],
+    [1024, 768],
+    [820, 1180],
+    [390, 844],
+    [375, 667],
+    [680, 320],
+  ]
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height })
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth), { message: String(width) })
+      .toBeLessThanOrEqual(width)
+    const action = user.locator('.row-actions button:visible').first()
+    await expect(action).toBeVisible()
+    expect(await action.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    if (process.env.OPSLI_SHOTS)
+      await page.screenshot({
+        path: process.env.OPSLI_SHOTS + '/' + info.project.name + '-user-' + width + '.png',
+        animations: 'disabled',
+      })
+    await user.getByText('新增', { exact: true }).first().click()
+    const dialog = panel(page)
+    await expect(dialog).toBeVisible()
+    await expect.poll(() => dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+    await expect(dialog.locator('.panel-content')).toHaveCSS('overflow-y', 'visible')
+    await expect
+      .poll(() => dialog.evaluate((el) => el.getBoundingClientRect().width))
+      .toBeLessThanOrEqual(Math.min(width, 762))
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.getByTitle('切换主题').click()
+  await page.evaluate(() => {
+    document.documentElement.style.zoom = '1.25'
+  })
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(1440)
+})
+
+test('头像旋转、保存、同步和再次裁剪', async ({ page }, info) => {
+  test.skip(!writes || process.env.OPSLI_LOCAL_UPLOAD !== 'yes', '仅测试已配置同源本地存储的隔离库')
+  await page.goto('/')
+  await enter(page)
+  const main = await view(page, '/personal/center')
+  const open = main.getByRole('button', { name: '更换头像' })
+  await open.click()
+  const modal = panel(page)
+  const pixels = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 720
+    canvas.height = 540
+    const c = canvas.getContext('2d')!
+    c.fillStyle = '#2456da'
+    c.fillRect(0, 0, 360, 540)
+    c.fillStyle = '#87e7c0'
+    c.fillRect(360, 0, 360, 540)
+    return canvas.toDataURL().split(',')[1]
+  })
+  await modal
+    .locator('#portrait-file')
+    .setInputFiles({ name: 'op.png', mimeType: 'image/png', buffer: Buffer.from(pixels, 'base64') })
+  await expect(modal.locator('.reactEasyCrop_Image')).toHaveAttribute('src', /^blob:/)
+  await modal.getByTitle('右转', { exact: true }).click()
+  await expect
+    .poll(() =>
+      modal
+        .locator('.previews canvas')
+        .first()
+        .evaluate((el: HTMLCanvasElement) => {
+          const c = el.getContext('2d')!
+          return [c.getImageData(96, 48, 1, 1).data[0], c.getImageData(96, 144, 1, 1).data[0]]
+        }),
+    )
+    .toEqual([36, 135])
+  if (process.env.OPSLI_SHOTS)
+    await page.screenshot({
+      path: process.env.OPSLI_SHOTS + '/' + info.project.name + '-crop.png',
+      animations: 'disabled',
+    })
+  const send = modal.getByRole('button', { name: /保\s*存/ })
+  await page.route(
+    '**/tools/oss/upload',
+    (route) => route.fulfill({ json: { code: 500, msg: '重试上传' } }),
+    { times: 1 },
+  )
+  await send.click()
+  await expect(page.getByRole('alert')).toContainText('重试上传')
+  await expect(modal.locator('.reactEasyCrop_Image')).toHaveAttribute('src', /^blob:/)
+  const done = page.waitForResponse((resp) => resp.url().endsWith('/updateAvatar'))
+  await send.click()
+  expect([0, 200]).toContain((await (await done).json()).code)
+  await expect(modal).toHaveCount(0)
+  const photos = page.locator('.user-face img:visible')
+  await expect(photos).toHaveCount(2)
+  const src = await photos.first().getAttribute('src')
+  expect(src).toMatch(/^\/opsli-boot\/static\//)
+  await expect(photos.last()).toHaveAttribute('src', src!)
+  for (const photo of await photos.all()) {
+    await expect(photo).toHaveJSProperty('naturalWidth', 360)
+    await expect(photo).toHaveJSProperty('naturalHeight', 360)
+  }
+  await open.click()
+  await expect(modal.locator('.reactEasyCrop_Image')).toHaveAttribute('src', /static\/files/)
+})
+
+test('隔离库汽车示例 Excel 导出、失败重试、回读和清理', async ({ page }) => {
+  test.skip(!writes || !!process.env.OPSLI_GENERATED, '仅内置汽车示例与一次性隔离库')
+  await page.goto('/')
+  await enter(page)
+  const main = await view(page, '/gentest/carinfo')
+  const key = 'qa' + Date.now()
+  await main.getByText('新增', { exact: true }).first().click()
+  for (const [label, value] of Object.entries({
+    汽车名称: key,
+    车型: 'SUV',
+    品牌: 'QA',
+    生产日期: '2025-01-02',
+  }))
+    await panel(page)
+      .locator('[aria-label="' + label + '"]')
+      .fill(value)
+  await save(page)
+  await main.getByPlaceholder('汽车名称').fill(key)
+  await main.getByRole('button', { name: /^查\s*询$/ }).click()
+  const row = main.locator('tbody tr').filter({ hasText: key }).first()
+  await expect(row).toContainText('QA')
+  await expect(main.locator('.grid-frame')).toHaveAttribute('aria-busy', 'false')
+  const downloaded = page.waitForEvent('download', { timeout: 15000 })
+  await main.getByRole('button', { name: /导\s*出/ }).click()
+  const file = await downloaded
+  const name = file.suggestedFilename()
+  expect(name).toMatch(/\.xlsx?$/i)
+  await rowAction(page, row, '删除')
+  await save(page, /确认删除/)
+  await expect(row).toHaveCount(0)
+  await main.getByRole('button', { name: /^导\s*入$/ }).click()
+  const picker = panel(page).locator('input[type=file]')
+  await picker.setInputFiles({
+    name,
+    mimeType: 'application/octet-stream',
+    buffer: readFileSync(await file.path()),
+  })
+  await page.route(
+    '**/carinfo/importExcel',
+    (r) => r.fulfill({ json: { code: 500, msg: '测试导入失败' } }),
+    { times: 1 },
+  )
+  await panel(page)
+    .getByRole('button', { name: /^导\s*入$/ })
+    .click()
+  await expect(page.getByRole('alert')).toContainText('测试导入失败')
+  expect(await picker.evaluate((e: HTMLInputElement) => e.files?.[0].name)).toEqual(name)
+  await save(page, /^导\s*入$/)
+  await expect(row).toContainText('QA')
+  await rowAction(page, row, '删除')
+  await save(page, /确认删除/)
+  await expect(row).toHaveCount(0)
+})
+
+test('全站八种尺寸和明暗主题下的页面宽度', async ({ page }, info) => {
+  test.skip(!fixture || process.env.OPSLI_LAYOUT !== 'yes', '需要隔离账号并开启完整巡检')
+  test.setTimeout(240000)
+  await page.goto('/')
+  await enter(page)
+  const sizes = [
+    [1920, 1080],
+    [1440, 900],
+    [1366, 768],
+    [1024, 768],
+    [820, 1180],
+    [390, 844],
+    [375, 667],
+    [680, 320],
+  ]
+  for (const path of paths) {
+    const main = await view(page, path)
+    await expect(main.locator('h1').first()).toBeVisible()
+    await expect(main.locator('.grid-frame[aria-busy=true]')).toHaveCount(0)
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height })
+      const dark = width <= 820
+      if ((await page.locator('body').evaluate((el) => el.classList.contains('dark'))) !== dark)
+        await page.getByTitle('切换主题').click()
+      await expect(page.locator('body')).toHaveClass(dark ? /\bdark\b/ : /^(?!.*\bdark\b)/)
+      if (path !== '/org/user') {
+        await expect(main.locator('.org-filter')).toHaveCount(0)
+        await expect(main.locator('.query').getByText('所属组织', { exact: true })).toHaveCount(0)
+      }
+      const layout = () =>
+        main.evaluate((el) => {
+          const outside = [...el.querySelectorAll('button')].filter(
+            (x) =>
+              x.offsetWidth &&
+              !x.closest('.grid-frame,.segments,.ant-pagination,.arco-pagination,.object-list') &&
+              x.getBoundingClientRect().right > innerWidth + 2,
+          )
+          return {
+            overflow: document.documentElement.scrollWidth - innerWidth,
+            buttons: outside.map((b) => b.title || b.innerText.slice(0, 20)),
+          }
+        })
+      await expect.soft
+        .poll(layout, { message: path + ' ' + width + '×' + height, timeout: 1600 })
+        .toEqual({ overflow: 0, buttons: [] })
+      if (process.env.OPSLI_LAYOUT_SHOTS)
+        await page.screenshot({
+          path:
+            process.env.OPSLI_LAYOUT_SHOTS +
+            '/' +
+            info.project.name +
+            path.replaceAll('/', '-') +
+            '-' +
+            width +
+            '.png',
+          animations: 'disabled',
+        })
+    }
+  }
+})
+
+test('会话恢复失败可重试，业务 401 清除凭证并回到登录', async ({ page }, info) => {
+  const key = 'opsli-' + info.project.name + '-session'
+  await page.addInitScript((k) => localStorage.setItem(k, 'expired-demo'), key)
+  let expired = false
+  await page.route('**/opsli-boot/**', async (route) => {
+    if (route.request().url().includes('getInfo')) {
+      if (expired) return route.fulfill({ json: { code: 401, msg: '认证失败，请重新登陆' } })
+      return route.fulfill({ status: 503, body: 'Unavailable' })
+    }
+    await route.fulfill({ json: { code: 0, data: [] } })
+  })
+  await page.goto('/#/roles')
+  const panel = page.locator('.session-status section')
+  await expect(panel.getByText('返回登录')).toBeVisible()
+  expired = true
+  await panel.getByText('重新加载').click()
+  await expect(page.getByText('欢迎登录')).toBeVisible()
+  await expect(page).toHaveURL(/login\?redirect=%2Froles/)
+  expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeFalsy()
+})
+
+test('登录日志限制长客户端宽度，详情保留完整原文和记录编号', async ({ page }, info) => {
+  const id = '2132765774939734017',
+    ua = 'Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome/152.0.0 Safari/537.36, ' + 'abc'.repeat(100)
+  await page.addInitScript(
+    (k) => localStorage.setItem(k, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  await page.route('**/opsli-boot/**', async (route) => {
+    const action = new URL(route.request().url()).pathname.split('/').pop()!
+    const data: Record<string, unknown> = {
+      getInfo: testUser,
+      findMenuTree: [
+        ...testMenus,
+        { path: '/logs', title: '登录日志', component: 'views/modules/system/loginLogsManagement/index' },
+      ],
+      findPage: {
+        total: 1,
+        rows: [
+          {
+            id,
+            username: 'tester',
+            realName: '测试用户',
+            userAgent: ua,
+            loginFrom: 0,
+            type: 1,
+            createTime: '2026-12-15 18:00:00',
+            remoteAddr: '127.0.0.1',
+            encryptData: 'hidden-secret',
+          },
+        ],
+      },
+      getDictListByCode: [{ dictName: '电脑', dictValue: '0' }],
+    }
+    await route.fulfill({ json: { code: 0, data: data[action] } })
+  })
+  const main = await view(page, '/logs')
+  const client = main.getByText('Chrome 152 · macOS')
+  await expect(client).toHaveAttribute('title', ua)
+  await expect(main.locator('tbody')).toContainText('电脑')
+  for (const width of [1440, 1024, 375]) {
+    await page.setViewportSize({ width, height: 768 })
+    await expect
+      .poll(() =>
+        client.evaluate(
+          (el) => el.getBoundingClientRect().right <= el.closest('td')!.getBoundingClientRect().right + 1,
+        ),
+      )
+      .toBe(true)
+  }
+  await main.getByText('详情', { exact: true }).first().click()
+  const dialog = panel(page)
+  await expect(dialog.getByText('登录日志详情')).toBeVisible()
+  await expect(dialog.locator('pre')).toHaveText(ua)
+  await expect(dialog).not.toContainText('hidden-secret')
+  await expect(dialog.getByText(id)).toBeHidden()
+  await dialog.getByText('更多信息').click()
+  await expect(dialog.getByText(id)).toBeVisible()
+  await expect(dialog.locator('.panel-content')).toHaveCSS('overflow-y', 'visible')
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+})
+
+test('系统监控按实际采样绘图，可筛选曲线和切换资源余量', async ({ page }, info) => {
+  await page.addInitScript(
+    (k) => localStorage.setItem(k, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  let count = 0
+  await page.route('**/opsli-boot/**', async (route) => {
+    const action = new URL(route.request().url()).pathname.split('/').pop()!
+    if (action === 'getSystemInfo') count++
+    const data: Record<string, unknown> = {
+      getInfo: testUser,
+      findMenuTree: [
+        ...testMenus,
+        { path: '/monitor', title: '系统监控', component: 'views/modules/system/monitorManagement/index' },
+      ],
+      getSystemInfo: {
+        cpuInfo: { used: count * 5, cpuNum: 8, cpuModel: 'Demo CPU\nphysical CPU packages' },
+        memInfo: { usage: 75, free: '4 GB', total: '16 GB', used: '12 GB' },
+        JVMInfo: { usage: 40, free: '60 MB', total: '100 MB', used: '40 MB' },
+        systemInfo: { computerName: 'test-host' },
+        sysFileInfo: [{ fileName: '磁盘', diskName: '/' + 'data/'.repeat(18), usage: 35 }],
+      },
+    }
+    await route.fulfill({ json: { code: 0, data: data[action] } })
+  })
+  const main = await view(page, '/monitor')
+  await expect(main.locator('.capacity')).toContainText('4 GB')
+  await expect(main).not.toContainText('physical CPU')
+  await expect(main).not.toContainText('computerName')
+  await main.getByText('立即采样').click()
+  await expect(main.locator('.trend canvas')).toBeVisible()
+  await expect(main.locator('.trend-caption')).toContainText('最近 2 次采样')
+  const cpu = main.locator('.trend-legend').getByText('处理器')
+  await cpu.click()
+  await expect(cpu).toHaveAttribute('aria-pressed', 'false')
+  await main.getByText('查看余量').click()
+  await expect(main.locator('.capacity')).toContainText('90%')
+  await page.setViewportSize({ width: 375, height: 667 })
+  await main.getByText('查看趋势').click()
+  await expect(main.locator('.trend canvas')).toBeVisible()
+  expect(await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  expect(count).toBe(2)
+})
+
+test('数据表编辑分步弹窗保留字段草稿和来源列表', async ({ page }) => {
+  test.skip(!writes || !process.env.OPSLI_GENERATED, '需要隔离库 test_car')
+  await page.goto('/')
+  await enter(page)
+  const main = await view(page, '/deve/generator/creater')
+  const term = main.getByPlaceholder('表名', { exact: true })
+  await term.fill('test_car')
+  await main.getByRole('button', { name: /^查\s*询$/ }).click()
+  const row = main
+    .locator('tbody tr')
+    .filter({ has: page.getByText('test_car', { exact: true }) })
+    .first()
+  await rowAction(page, row, '编辑')
+  const dialog = page.locator('.arco-modal:visible,.ant-modal:visible').last()
+  const search = dialog.getByPlaceholder('搜索字段或描述')
+  const grip = dialog.getByRole('button', { name: '移动字段 car_name', exact: true })
+  await grip.press('ArrowDown')
+  await expect(dialog.locator('.move-field').nth(2)).toHaveAttribute('aria-label', '移动字段 car_name')
+  await grip.dragTo(dialog.locator('.move-field').nth(1))
+  await expect(dialog.locator('.move-field').nth(1)).toHaveAttribute('aria-label', '移动字段 car_name')
+  await page.setViewportSize({ width: 375, height: 667 })
+  const summary = dialog.getByRole('button', { name: /编辑基本信息/ })
+  await summary.click()
+  await expect(dialog.getByPlaceholder('表名', { exact: true })).toHaveValue('test_car')
+  await dialog.getByRole('button', { name: /收起基本信息/ }).click()
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await search.fill('car_name')
+  const description = dialog.locator('.wizard-row label').nth(1).locator('input')
+  await description.fill('汽车名称草稿')
+  const next = dialog.getByRole('button', { name: '下一步' })
+  await next.click()
+  await expect(dialog.locator('.wizard-row.step1 strong')).toContainText('car_name')
+  await dialog.getByRole('button', { name: '上一步' }).click()
+  await expect(search).toHaveValue('car_name')
+  await expect(description).toHaveValue('汽车名称草稿')
+  await next.click()
+  await next.click()
+  await expect(dialog.locator('.wizard-row.step2 strong')).toContainText('car_name')
+  await expect(dialog.locator('.panel-content')).toHaveCSS('overflow-y', 'visible')
+  await page.route('**/generator/table/update', (route) => route.fulfill({ json: { code: 0, data: true } }))
+  const request = page.waitForRequest('**/generator/table/update')
+  await dialog.getByRole('button', { name: /保\s*存/ }).click()
+  const payload = (await request).postDataJSON()
+  expect(payload.columnList).toContainEqual(
+    expect.objectContaining({ fieldName: 'car_name', fieldComments: '汽车名称草稿' }),
+  )
+  expect(payload.columnList.length).toBeGreaterThan(5)
+  await expect(dialog).toHaveCount(0)
+  await expect(term).toHaveValue('test_car')
+  await expect(row).toBeVisible()
+})
