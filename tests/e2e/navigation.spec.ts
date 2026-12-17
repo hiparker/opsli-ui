@@ -7,6 +7,7 @@ async function setup(page: Page, edition: string) {
     const url = new URL(r.request().url()),
       action = url.pathname.split('/').pop()!
     const data: Record<string, unknown> = {
+      unread: 0,
       getInfo: {
         ...testUser,
         perms: [
@@ -69,10 +70,14 @@ async function setup(page: Page, edition: string) {
 }
 test('快捷搜索、移动菜单键盘焦点、标签定位和外观', async ({ page }, info) => {
   await setup(page, info.project.name)
+  const sidebarSearch = page.getByRole('searchbox', { name: '搜索菜单' })
+  await sidebarSearch.fill('地域')
+  await expect(page.locator('.sidebar nav')).toContainText('地域管理')
+  await sidebarSearch.press('Escape')
   await page.keyboard.press('Control+k')
-  const search = page.getByRole('searchbox', { name: '搜索菜单' })
+  const search = page.getByRole('combobox', { name: '全局搜索' })
   await expect(search).toBeFocused()
-  await search.fill('地域')
+  await search.fill('系统配置 region')
   await search.press('Enter')
   await expect(page).toHaveURL(/system\/region/)
   const main = page.locator('[data-route="/system/region"]')
@@ -246,4 +251,291 @@ test('字典明细只查询点击的类型，按页读取，不重复渲染类�
     [types[1].id, '2', '10'],
     [types[0].id, '1', '10'],
   ])
+})
+
+test('工作台按权限显示，支持自选排序、最近访问、固定与清空', async ({ page }, info) => {
+  const logRequests: string[] = []
+  page.on('request', (r) => {
+    if (r.url().includes('/op-logs/')) logRequests.push(r.url())
+  })
+  await setup(page, info.project.name)
+  await page.goto('/#/index')
+  const home = page.locator('.workbench')
+  await expect(home.locator('.visit a')).toHaveText('角色管理')
+  await expect(home.locator('.bench-log')).toHaveCount(0)
+  await expect(home.locator('.shortcuts a')).toHaveCount(4)
+  await home.getByText('管理入口').click()
+  const modal = page.locator('.arco-modal:visible,.ant-modal:visible').first()
+  await modal.getByText('添加页面').click()
+  const input = modal.getByLabel('搜索可用页面')
+  await input.fill('不存在的页面')
+  await expect(modal.getByText('没有匹配的页面')).toBeVisible()
+  await input.fill('字典')
+  await modal.getByLabel('添加字典管理').click()
+  await modal.getByText(/已选 5/).click()
+  await modal.getByLabel('上移字典管理').click()
+  await modal.getByRole('button', { name: /^保\s*存$/ }).click()
+  await expect(home.locator('.shortcuts a').nth(3)).toContainText('字典管理')
+  await page.reload()
+  await expect(home.locator('.shortcuts a').nth(3)).toContainText('字典管理')
+  await home.locator('.shortcuts a').nth(3).click()
+  await expect(page).toHaveURL(/system\/dictionary/)
+  await page.goto('/#/index')
+  await expect(home.locator('.visit a').first()).toContainText('字典管理')
+  await home.getByLabel('取消固定字典管理').click()
+  await expect(home.locator('.shortcuts a')).toHaveCount(4)
+  await home.getByLabel('固定到快捷入口字典管理').click()
+  await expect(home.locator('.shortcuts a').last()).toContainText('字典管理')
+  await home.getByText('清空记录').click()
+  await page
+    .getByRole('button', { name: /^确\s*认$/ })
+    .last()
+    .click()
+  await expect(home.locator('.visit')).toHaveCount(0)
+  await expect(home.locator('.shortcuts a')).toHaveCount(5)
+  await page.setViewportSize({ width: 375, height: 667 })
+  await expect
+    .poll(() =>
+      home.locator('.bench-counts dt').evaluateAll((nodes) => nodes.every((e) => e.clientHeight < 24)),
+    )
+    .toBe(true)
+  await home.getByText('管理入口').click()
+  await modal.getByText('恢复默认').click()
+  await modal.getByRole('button', { name: /^保\s*存$/ }).click()
+  await expect(home.locator('.shortcuts a')).toHaveCount(4)
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+  expect(logRequests).toEqual([])
+})
+
+test('工作台只读活动摘要，可重试并按菜单进入日志', async ({ page }, info) => {
+  await page.addInitScript(
+    (k) => localStorage.setItem(k, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  let calls = 0
+  await page.route('**/opsli-boot/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/op-logs/recent') && ++calls === 1)
+      return route.fulfill({ json: { code: 500, msg: '日志暂不可用' } })
+    const data: Record<string, unknown> = {
+      unread: 0,
+      getInfo: { ...testUser, perms: ['system_op_logs_select'] },
+      findMenuTree: [
+        ...testMenus,
+        {
+          path: '/history',
+          title: '行为日志',
+          component: 'views/modules/system/operationLogsManagement/index',
+        },
+      ],
+      recent: [
+        {
+          id: '1',
+          description: '导出数据',
+          operationType: 'select',
+          operator: '小李',
+          createTime: '2026-12-17 12:34:56',
+        },
+      ],
+      findPage: { rows: [], total: 0 },
+      getDictListByCode: [],
+    }
+    await route.fulfill({ json: { code: 0, data: data[path.split('/').pop()!] } })
+  })
+  await page.goto('/#/index')
+  const activity = page.locator('.bench-log')
+  await expect(activity).toContainText('日志暂不可用')
+  await activity.getByLabel('刷新最近活动').click()
+  await expect(activity).toContainText('小李')
+  await expect(activity).toContainText('查询')
+  expect(calls).toBe(2)
+  await activity.getByText('全部日志').click()
+  await expect(page).toHaveURL(/\/history/)
+})
+
+test('全局搜索支持键盘翻页、空状态、常用操作和移动端', async ({ page }, info) => {
+  await setup(page, info.project.name)
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.getByTitle('全局搜索').click()
+  const box = page.getByRole('combobox', { name: '全局搜索' })
+  await expect(box).toBeFocused()
+  await expect(page.locator('.global-hits [aria-selected=true]')).toContainText('角色管理')
+  await expect(page.locator('.global-help .pref-pages span')).toBeVisible()
+  await box.press('ArrowUp')
+  await expect(page.locator('.global-hits [aria-selected=true]')).toContainText('切换主题')
+  await box.press('ArrowDown')
+  await expect(box).toHaveAttribute('aria-activedescendant', 'global-hit-0')
+  await box.fill('不存在的模块')
+  await expect(page.getByText('没有匹配的页面或操作')).toBeVisible()
+  await box.fill('常用 外观')
+  await box.press('Enter')
+  await expect(page.getByRole('switch', { name: '横向导航' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.panel-content:visible')).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+})
+test('列设置保存显隐和顺序，刷新后可恢复，树表首列固定', async ({ page }, info) => {
+  await setup(page, info.project.name)
+  const main = page.locator('[data-route="/roles"]')
+  const header = main.locator('thead:visible').first()
+  const panel = page.locator('.arco-modal:visible,.ant-modal:visible')
+  const save = async () => panel.getByRole('button', { name: /^保\s*存$/ }).click()
+  await main.getByTitle('列设置').click()
+  await panel.getByLabel('上移角色名称').click()
+  await panel.getByRole('checkbox', { name: '备注' }).uncheck()
+  await save()
+  await page.reload()
+  await expect(header).toContainText(/角色名称.*角色编号/)
+  await expect(header).not.toContainText('备注')
+  await main.getByTitle('列设置').click()
+  await panel.getByText('恢复默认').click()
+  await save()
+  await expect(header).toContainText(/角色编号.*角色名称.*备注/)
+  await page.goto('/#/system/region')
+  await page.locator('[data-route="/system/region"]').getByTitle('列设置').click()
+  await expect(panel.getByRole('checkbox').first()).toBeDisabled()
+  await expect(panel.getByText('固定首列')).toBeVisible()
+  await expect(panel.getByLabel('上移地域名称')).toBeDisabled()
+})
+test('常用筛选保存草稿、重命名、刷新应用、覆盖与删除', async ({ page }, info) => {
+  await setup(page, info.project.name)
+  const main = page.locator('[data-route="/roles"]')
+  const open = () => main.getByText(/^常用筛选/).click()
+  const name = page.getByLabel('方案名称')
+  const field = main.getByPlaceholder('角色名称')
+  const confirm = () =>
+    page
+      .getByRole('button', { name: /^确\s*认$/ })
+      .last()
+      .click()
+  await open()
+  await name.fill('报表')
+  await name.press('Enter')
+  await expect(page.locator('.pref-error')).toHaveText('请先填写筛选条件')
+  await name.fill('')
+  await page.keyboard.press('Escape')
+  await field.fill('报表')
+  await open()
+  await name.fill('报表')
+  await name.press('Enter')
+  await name.fill('报表')
+  await name.press('Enter')
+  await expect(page.locator('.pref-error')).toHaveText('方案名称已存在')
+  await name.fill('')
+  await page.getByLabel('重命名报表').click()
+  await name.fill('报表用户')
+  await name.press('Enter')
+  await expect(page.getByLabel('应用报表用户')).toBeVisible()
+  await page.reload()
+  await expect(field).toHaveValue('')
+  await open()
+  const request = page.waitForRequest(
+    (req) => new URL(req.url()).searchParams.get('roleName_LIKE') === '报表',
+  )
+  await page.getByLabel('应用报表用户').click()
+  expect(new URL((await request).url()).searchParams.get('pageNo')).toBe('1')
+  await expect(field).toHaveValue('报表')
+  await expect(main.getByText('清空筛选并查看全部')).toBeVisible()
+  await field.fill('运维')
+  await open()
+  await page.getByLabel('更新报表用户').click()
+  await confirm()
+  await expect(page.getByLabel('应用报表用户')).toContainText('运维')
+  await page.getByLabel('删除报表用户').click()
+  await confirm()
+  await expect(page.getByText('暂无筛选方案')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(field).toHaveValue('运维')
+})
+test('树表常用筛选在移动端仅过滤当前已加载节点', async ({ page }, info) => {
+  await setup(page, info.project.name)
+  await page.goto('/#/system/region')
+  await page.setViewportSize({ width: 375, height: 667 })
+  const main = page.locator('[data-route="/system/region"]')
+  const field = main.getByPlaceholder('搜索已加载节点')
+  await field.fill('华北')
+  await main.getByText(/^常用筛选/).click()
+  await page.getByLabel('方案名称').fill('北方')
+  await page.getByText('保存方案').click()
+  await page.keyboard.press('Escape')
+  await field.fill('')
+  await expect(main.locator('tbody')).toContainText('华南')
+  await main.getByText(/^常用筛选/).click()
+  await page.getByLabel('应用北方').click()
+  await expect(field).toHaveValue('华北')
+  await expect(main.locator('tbody')).not.toContainText('华南')
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+})
+
+test('列设置和常用筛选按账号、租户隔离，切回原账号可恢复', async ({ page }, info) => {
+  await setup(page, info.project.name)
+  const main = page.locator('[data-route="/roles"]')
+  await main.getByTitle('列设置').click()
+  await page.getByRole('checkbox', { name: '备注' }).uncheck()
+  await page.getByRole('button', { name: /^保\s*存$/ }).click()
+  await main.getByPlaceholder('角色名称').fill('部门')
+  await main.getByText(/^常用筛选/).click()
+  await page.getByLabel('方案名称').fill('部门角色')
+  await page.getByText('保存方案').click()
+  await expect(page.getByLabel('应用部门角色')).toBeVisible()
+  const head = main.locator('thead:visible').first()
+  for (const identity of [{ id: 'other' }, { switchTenantId: 'other' }]) {
+    await page.route('**/getInfo*', (route) =>
+      route.fulfill({ json: { code: 0, data: { ...testUser, ...identity } } }),
+    )
+    await page.reload()
+    await expect(head).toContainText('备注')
+    await main.getByText(/^常用筛选/).click()
+    await expect(page.getByText('暂无筛选方案')).toBeVisible()
+    await page.unroute('**/getInfo*')
+  }
+  await page.reload()
+  await expect(head).toContainText('角色名称')
+  await expect(head).not.toContainText('备注')
+  await main.getByText(/^常用筛选/).click()
+  await expect(page.getByLabel('应用部门角色')).toBeVisible()
+})
+
+test('宽屏组织筛选保存后可在窄屏恢复，权限移除后拒绝应用', async ({ page }, info) => {
+  await setup(page, info.project.name)
+  let allow = true
+  await page.route('**/getInfo*', (route) =>
+    route.fulfill({
+      json: { code: 0, data: { ...testUser, perms: ['system_user_select', ...(allow ? ['system_org_select'] : [])] } },
+    }),
+  )
+  await page.route('**/findMenuTree*', (route) =>
+    route.fulfill({
+      json: { code: 0, data: [...testMenus, { path: '/users', title: '用户管理', component: 'views/modules/system/userManagement/index' }] },
+    }),
+  )
+  await page.route('**/findTreeByDef*', (route) =>
+    route.fulfill({ json: { code: 0, data: [{ id: '168', orgName: '研发部' }] } }),
+  )
+  await page.route('**/system/user/findPage*', (route) => {
+    const group = new URL(route.request().url()).searchParams.get('orgIdGroup')
+    const rows = [{ id: '123', realName: group === '168' ? '研发员工' : '全部员工' }]
+    return route.fulfill({ json: { code: 0, data: { total: 1, rows } } })
+  })
+  await page.reload()
+  await page.goto('/#/users')
+  const main = page.locator('[data-route="/users"]')
+  await main.locator('.org-filter').getByText('研发部').click()
+  await main.getByText(/^常用筛选/).click()
+  await page.getByLabel('方案名称').fill('研发成员')
+  await page.getByText('保存方案').click()
+  await expect(page.getByLabel('应用研发成员')).toContainText('研发部')
+  await page.keyboard.press('Escape')
+  await main.getByRole('button', { name: /^重\s*置$/ }).click()
+  await page.setViewportSize({ width: 390, height: 740 })
+  await page.reload()
+  await expect(main.locator('tbody')).toContainText('全部员工')
+  await main.getByText(/^常用筛选/).click()
+  await page.getByLabel('应用研发成员').click()
+  await expect(main.locator('tbody')).toContainText('研发员工')
+  await expect(main.locator('.query')).toContainText('研发部')
+  allow = false
+  await page.reload()
+  await main.getByText(/^常用筛选/).click()
+  await expect(page.getByLabel('应用研发成员')).toBeDisabled()
 })

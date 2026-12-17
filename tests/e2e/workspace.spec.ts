@@ -116,6 +116,7 @@ test('菜单、权限、版本冲突和过期', async ({ page }, info) => {
     const request = route.request(),
       p = new URL(request.url()).pathname.split('/').pop()
     const data: Record<string, unknown> = {
+      unread: 0,
       getInfo: testUser,
       findMenuTree: testMenus,
       findPage: {
@@ -872,6 +873,7 @@ test('登录日志限制长客户端宽度，详情保留完整原文和记录�
   await page.route('**/opsli-boot/**', async (route) => {
     const action = new URL(route.request().url()).pathname.split('/').pop()!
     const data: Record<string, unknown> = {
+      unread: 0,
       getInfo: testUser,
       findMenuTree: [
         ...testMenus,
@@ -933,6 +935,7 @@ test('系统监控按实际采样绘图，可筛选曲线和切换资源余量',
     const action = new URL(route.request().url()).pathname.split('/').pop()!
     if (action === 'getSystemInfo') count++
     const data: Record<string, unknown> = {
+      unread: 0,
       getInfo: testUser,
       findMenuTree: [
         ...testMenus,
@@ -1032,6 +1035,7 @@ test('同步必须预览，取消和危险变更均不写入', async ({ page }, 
     const url = new URL(route.request().url())
     const action = url.pathname.split('/').pop()!
     const data: Record<string, unknown> = {
+      unread: 0,
       getInfo: { ...testUser, perms: ['dev_generator_select', 'dev_generator_sync'] },
       findMenuTree: [
         ...testMenus,
