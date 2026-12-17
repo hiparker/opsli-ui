@@ -1,4 +1,4 @@
-# OPSLI 快速开发平台 · 前端工作台 (v3.0)
+# OPSLI 快速开发平台 · 前端工作台 (v3.0.1)
 
 [React 双前端启动、部署与模板说明](docs/modern.md) · [功能对照](docs/parity.csv) · [验收记录](docs/verification.md) · [体验规范](docs/experience/README.md)
 

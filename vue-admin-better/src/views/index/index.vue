@@ -1614,6 +1614,18 @@
             content: "发布3.0.0",
             timestamp: "2026-12-16",
           },
+          {
+            content: "代码生成器同步前预览表结构变更，保留已有数据和索引，拦截危险变更",
+            timestamp: "2026-12-17",
+          },
+          {
+            content: "修复 React 模板字段生成、日期选择器交互及后端文件上传依赖问题",
+            timestamp: "2026-12-17",
+          },
+          {
+            content: "发布3.0.1",
+            timestamp: "2026-12-17",
+          },
         ];
         data.map((item, index) => {
           if (index === data.length - 1) {

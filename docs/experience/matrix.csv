@@ -86,7 +86,7 @@ Sticky吸附,views/vab/sticky/index,1,,,packages/business/src/demo.tsx,浏览器
 修改,,2,dev_generator_update,generator/table,packages/business/src/generator.tsx,权限映射，待专项验证,权限映射，待专项验证
 删除,,2,dev_generator_delete,generator/table,packages/business/src/generator.tsx,权限映射，待专项验证,权限映射，待专项验证
 生成,,2,dev_generator_create,generator/table,packages/business/src/generator.tsx,权限映射，待专项验证,权限映射，待专项验证
-同步,,2,dev_generator_sync,generator/table,packages/business/src/generator.tsx,权限映射，待专项验证,权限映射，待专项验证
+同步,,2,dev_generator_sync,generator/table,packages/business/src/generator.tsx,已验证预览、取消、建表、增量及拦截,已验证预览、取消、建表、增量及拦截
 导入数据表,,2,dev_generator_import,generator/table,packages/business/src/generator.tsx,权限映射，待专项验证,权限映射，待专项验证
 某系统用户,views/modules/gentest/user/index,1,,gentest/user,packages/business/src/crud.tsx,入口巡检,入口巡检
 查看,,2,gentest_user_select,gentest/user,packages/business/src/crud.tsx,已巡检页面，未专项验证权限组合,已巡检页面，未专项验证权限组合

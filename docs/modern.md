@@ -42,6 +42,12 @@ opsli-arco/src            opsli-antd/src
 - 开发环境保留 `vab`、`mall`、`gentest`、`test`、注册和补充示例。商城与注册只改变当前页面状态，地图需主动加载第三方地图，WebSocket 默认本地回显，也可切换到指定服务端地址。正式构建排除示例和测试包，构建插件检查实际模块依赖
 - [功能对照表](parity.csv) 覆盖 151 条初始化菜单、按钮及外链，90 个 Vue 视图与 168 条接口引用。验收状态区分浏览器页面巡检、写入验证、仅映射和无权限，页面可打开不代表所有动作都已实测
 
+## v3.0.1 数据库同步
+
+先升级所有后端实例，再更新前端，升级期间暂停使用同步功能。Arco、Ant Design 和旧版 Vue 共用 `dev_generator_sync` 权限，旧版只传表 ID 的调用不再支持
+
+选择「同步」后先核对目标表和待新增字段。确认后，后端校验预览是否仍有效。只支持新建 MySQL 表和追加可空字段，已有列的注释、索引和默认值保持原状。删列、改名、缩短长度等变更需单独审核迁移。若表结构已生效但同步状态未保存，请重新预览，结构一致时可仅确认状态
+
 ## 生成新业务页面
 
 1. 先部署包含 `ReactTemplate` 的后端。在已初始化的目标库中按后端仓库的 `db-file/2.2-springboot3/react/README.md` 说明执行增量脚本。前端启动不会修改数据库
@@ -85,10 +91,11 @@ Playwright 自动启动两个 Vite 服务，请先释放 5173、5174。也可用
 | `OPSLI_ISOLATED=yes` | 在本机隔离服务启用角色、租户、参数、用户、字典和模板写入用例 |
 | `OPSLI_GENERATED=yes` | 增加生成页面与下载用例，需要预先安装模板并挂载样例。移除生成页面并取消此变量后再测内置示例的 Excel 回读 |
 | `OPSLI_GENERATED_OUTPUT` | 保存两个生成 ZIP 的临时目录 |
+| `OPSLI_SYNC_FIXTURE=yes` | 在全新一次性库执行 [sync.sql](../tests/fixtures/sync.sql) 后启用建表、加列、重复同步、状态恢复及拒绝缩短字段用例。两套前端各用一组样例，不可在业务库执行 |
 | `OPSLI_LOCAL_UPLOAD=yes` | 开启头像写入场景，仅限同源本地存储的隔离库 |
 | `OPSLI_LAYOUT=yes` | 对两个应用的 18 个入口各检查 8 个尺寸 |
 | `OPSLI_LAYOUT_SHOTS` | 可选，保存全站巡检截图的临时目录 |
 
-样例使用初始化库中的 `test_car`，给 `car_name`、`car_type`、`car_brand`、`produce_data`、`iz_usable` 开启列表和表单，名称按 EQ 查询，生产日期选择日期，其他按普通输入。分别生成模块 `gentest`、子模块 `carinfo`、标题 `CarUI`，将两套页面放入对应应用后运行。测试后移除本次生成的测试文件，恢复内置汽车示例。集成测试会修改一次性库、登录状态和日志，完成后应销毁整个隔离环境
+样例使用初始化库中的 `test_car`，给 `car_name`、`car_type`、`car_brand`、`produce_data`、`iz_usable` 开启列表和表单，名称按 EQ 查询，生产日期选择日期控件（`showType=4`、Java 类型 `Date`），其他按普通输入。分别生成模块 `gentest`、子模块 `carinfo`、标题 `CarUI`，将两套页面放入对应应用后运行。使用具备生成器权限的账号下载 ZIP，按后端 `db-file/2.2-springboot3/react/README.md` 独立编译并启动替换了内置样例的测试 JAR。测试生成页面时改用已获汽车菜单及操作权限的租户账号。测试后移除本次生成的测试文件，恢复内置汽车示例。集成测试会修改一次性库、登录状态和日志，完成后应销毁整个隔离环境
 
 [体验规范、对照截图与本轮验收](experience/README.md) · [初版验证记录与边界](verification.md)
