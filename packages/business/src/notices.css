@@ -1,0 +1,261 @@
+.nc,
+.nc-targets,
+.nc > label {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.nc > label {
+  gap: 6px;
+  font-weight: 500;
+}
+.nc input:not([type='checkbox']),
+.nc textarea {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 10px;
+  line-height: 1.5;
+  resize: none;
+}
+.nc input:focus,
+.nc textarea:focus {
+  outline: 2px solid var(--ring);
+  border-color: var(--brand);
+}
+.nc-row,
+.nc-meta,
+.nc-reader,
+.nc-meta > div,
+.nc-choices label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.nc-meta,
+.nc-reader,
+.nc-row:has(> small) {
+  justify-content: space-between;
+}
+.nc-row > input {
+  flex: 1;
+}
+.nc-row > button[aria-pressed],
+.nc-row > button[aria-label],
+.nc-empty button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 4px 9px;
+  color: var(--sub);
+  border-radius: var(--radius);
+}
+.nc-row > button[aria-pressed='true'],
+.nc-row > button[aria-label]:hover,
+.nc-row > button[aria-pressed]:hover {
+  background: var(--tint);
+  color: var(--brand);
+}
+.nc-row > button[aria-label='刷新统计'] {
+  margin-left: auto;
+}
+.nc article,
+.nc-reader {
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0 12px;
+}
+.nc-title {
+  display: block;
+  text-align: left;
+  font-weight: 600;
+  font-size: 15px;
+  max-width: 100%;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nc-title:hover {
+  color: var(--brand);
+}
+.nc-summary,
+.nc-body {
+  margin: 4px 0 8px;
+  line-height: 1.6;
+  color: var(--sub);
+  white-space: pre-wrap;
+}
+.nc-summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.nc small,
+.nc-empty {
+  color: var(--sub);
+  font-size: 13px;
+}
+.nc-empty {
+  text-align: center;
+  padding: 32px 0;
+}
+.nc-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+.nc-choices label {
+  min-width: 0;
+  flex-wrap: nowrap;
+  padding: 8px;
+  cursor: pointer;
+  border-radius: var(--radius);
+}
+.nc-choices label:has(:checked) {
+  background: var(--tint);
+}
+.nc-choices input {
+  accent-color: var(--brand);
+}
+.nc-choices span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inbox-bar {
+  flex-wrap: wrap;
+}
+.inbox-list strong {
+  overflow-wrap: anywhere;
+}
+.inbox-list p {
+  white-space: pre-wrap;
+}
+@media (max-width: 540px) {
+  .nc-choices {
+    grid-template-columns: 1fr;
+  }
+  .nc-choices label {
+    padding: 4px;
+  }
+  .nc-row > button[aria-pressed] {
+    padding: 4px 6px;
+  }
+}
+.nc-names {
+  display: flex;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  color: var(--sub);
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+.message-page .heading {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.message-page .heading span,
+.message-delivery {
+  color: var(--sub);
+  font-size: 13px;
+}
+.message-toolbar,
+.message-delivery {
+  display: grid;
+  gap: 8px;
+}
+.message-page .message-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.message-page .message-search {
+  flex: 1;
+  min-width: min(100%, 320px);
+  max-width: 480px;
+  margin-left: auto;
+}
+.message-page .nc article {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  min-width: 0;
+  padding: 10px 0 18px;
+}
+.message-copy {
+  min-width: 0;
+  flex: 1;
+}
+.message-page .nc-meta {
+  flex-direction: column;
+  align-items: flex-end;
+}
+.message-page .nc-meta [data-state='published'] {
+  color: var(--ok);
+}
+.message-page .nc-meta [data-state='draft'] {
+  color: var(--brand);
+}
+.message-page .nc-summary {
+  margin-bottom: 0;
+}
+.message-page .nc-empty {
+  padding: 60px 0;
+}
+.message-delivery {
+  flex: 0 1 22%;
+  min-width: 125px;
+}
+.inbox-page .inbox-list article {
+  padding: 16px 4px;
+}
+.inbox-page .inbox-list p {
+  margin: 6px 0;
+}
+@media (max-width: 880px) {
+  .message-page .nc article,
+  .message-page .nc-meta {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 9px;
+  }
+  .message-page .message-search {
+    max-width: none;
+  }
+  .message-page .nc-meta > div {
+    justify-content: flex-end;
+  }
+  .message-delivery {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+}
+
+@media (min-width: 881px) {
+  .message-page .nc article.message-record {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(126px, 22%) minmax(255px, auto);
+  }
+  .message-record .nc-meta {
+    min-width: 280px;
+  }
+}

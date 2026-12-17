@@ -1,3 +1,8 @@
+import { arrange, persist, readFilters, readTablePref, reversedRange } from './list-preferences'
+import { ResizeHandle } from './resize-handle'
+import { refreshInbox } from './inbox'
+import { FilterEditor } from './list-panels'
+import { workbenchKey } from './workbench'
 import { LogDetails } from './log-details'
 import { Dismiss } from './panel'
 import {
@@ -6,8 +11,6 @@ import {
   OrgTree,
   columnWidth,
   highlightParts,
-  readTablePref,
-  writeTablePref,
   TableTools,
   useGridFrame,
 } from './table-tools'
@@ -31,7 +34,7 @@ import {
 } from '@opsli/shared'
 import { orgGroup, columns, detail, editFields, listParams, normalizeMenuDraft, payload, users } from './resources'
 import { Fields, Value, Pick, focusInvalid, useUI, useTask, State } from './ui'
-import { Plus, Trash2, ArrowDownToLine, Search, ChevronRight, Upload } from 'lucide-react'
+import { Plus, Trash2, ArrowDownToLine, Search, ChevronRight, Upload, Bookmark } from 'lucide-react'
 import { menuIcons } from './icons'
 import { Assignment } from './assignment'
 const Generator = lazy(() => import('./generator'))
@@ -208,6 +211,7 @@ function Dialog(p: EditorProps) {
     { Panel, Button, Alert } = useUI(),
     { run, busy } = useTask()
   const [file, set] = useState<File>()
+  const [batchError, failBatch] = useState(false)
   if (name === '详情') return <LogDetails resource={r} row={row} close={close} />
   if (name === '明细')
     return (
@@ -297,13 +301,19 @@ function Dialog(p: EditorProps) {
         busy={busy}
         save={() =>
           run(async () => {
-            if (name.includes('删除'))
-              await call(
-                api + r.path + (row.ids ? '/delAll' : '/del'),
-                isUser ? 'secure' : 'params',
-                row.ids ? { ids: row.ids.join(',') } : { id: row.id },
-              )
-            else if (name === '重置密码')
+            if (name.includes('删除')) {
+              failBatch(false)
+              try {
+                await call(
+                  api + r.path + (row.ids ? '/delAll' : '/del'),
+                  isUser ? 'secure' : 'params',
+                  row.ids ? { ids: row.ids.join(',') } : { id: row.id },
+                )
+              } catch (error) {
+                if (row.ids) failBatch(true)
+                throw error
+              }
+            } else if (name === '重置密码')
               await call(account + 'resetPasswordById', 'secure', { userId: row.id })
             else {
               const enable = name === '启用' ? '1' : '0'
@@ -315,7 +325,28 @@ function Dialog(p: EditorProps) {
           })
         }
       >
-        是否{name} {row.ids ? row.ids.length + ' 条记录' : title(row)}？
+        {row.ids ? (
+          <>
+            <strong>确认删除选中的 {row.ids.length} 条记录？</strong>
+            <p className="batch-names">
+              {row.names.join('、')}
+              {row.ids.length > row.names.length ? ' 等' : ''}
+            </p>
+            {busy ? (
+              <span role="status">正在提交批量删除请求…</span>
+            ) : batchError ? (
+              <span role="alert" className="pref-error">
+                未确认整批处理结果，已保留选择。请先刷新列表核对，再决定是否重试
+              </span>
+            ) : (
+              <span>删除后无法恢复</span>
+            )}
+          </>
+        ) : (
+          <>
+            是否{name} {title(row)}？
+          </>
+        )}
       </Panel>
     )
   }
@@ -341,8 +372,21 @@ export function Crud({
     user = useSession((s) => s.user),
     task = useTask()
   const viewKey = r.path + ':' + JSON.stringify(preset) + ':'
-  const prefKey = 'opsli-table-pref:' + edition + ':' + r.path
-  const [savedPref] = useState(() => readTablePref(prefKey))
+  const identity = workbenchKey(edition, user)
+  const scope = identity && JSON.stringify([identity, r.path, r.list, preset])
+  const prefKey = scope && 'opsli-table-pref:' + scope
+  const filterKey = scope && 'opsli-filters:' + scope
+  const [pref, setPref] = useState(() =>
+    readTablePref(prefKey, 'opsli-table-pref:' + edition + ':' + r.path),
+  )
+  const [plans, setPlans] = useState(() => readFilters(filterKey))
+  const [managing, manage] = useState(false)
+  const [progress, showProgress] = useState('')
+  function configure(next: typeof pref) {
+    setPref(next)
+    if (!persist(prefKey, next)) notify('浏览器存储不可用，表格设置仅本次有效', true)
+  }
+  const { density } = pref
   const [draft, change] = useViewState<Row>(viewKey + 'draft', {}),
     [filter, search] = useViewState<Row>(viewKey + 'filter', {}),
     [page, turn] = useViewState(viewKey + 'page', 1),
@@ -352,17 +396,7 @@ export function Crud({
   const wide = useWide(),
     active = useActive()
   const [order, sort] = useViewState<Record<string, string>>(viewKey + 'order', {}),
-    [hidden, setHidden] = useViewState<string[]>(viewKey + 'hidden', savedPref.hidden),
-    [density, setDensityState] = useViewState(viewKey + 'density', savedPref.density),
     [more, expand] = useViewState(viewKey + 'more', false)
-  const hide = (nextHidden: string[]) => {
-    setHidden(nextHidden)
-    writeTablePref(prefKey, { hidden: nextHidden, density })
-  }
-  const setDensity = (nextDensity: string) => {
-    setDensityState(nextDensity)
-    writeTablePref(prefKey, { hidden, density: nextDensity })
-  }
   const k = r.path,
     isUser = k === users.path,
     isTable = k === 'generator/table',
@@ -507,6 +541,24 @@ export function Crud({
     select([])
     search(values)
   }
+  const exportData = () =>
+    task.run(async () => {
+      try {
+        await excel(k, filter, false, showProgress)
+        notify('已将 Excel 文件交给浏览器下载')
+        void refreshInbox()
+      } finally {
+        showProgress('')
+      }
+    })
+  const deleteSelected = () =>
+    act('批量删除', {
+      ids: selected,
+      names: rows
+        .filter((row) => selected.includes(row.id))
+        .slice(0, 3)
+        .map(title),
+    })
   const add = (row?: Row) =>
     act('新增', { ...preset, ...(r.tree ? { parentId: row?.id || r.tree, parentCode: row?.orgCode } : {}) })
   function commands(row: Row) {
@@ -555,9 +607,12 @@ export function Crud({
           28,
         ),
       )
-  const shown = fields.filter((f) => !hidden.includes(f.key))
-  if (!wide) shown.sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100))
+  const pinned = r.tree ? fields[0]?.key : undefined
+  const { ordered, hidden } = arrange(fields, pref, pinned)
+  const shown = ordered.filter((f) => !hidden.includes(f.key))
+  if (!wide && !pref.order && !r.tree) shown.sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100))
   const cols = shown.map((f: Field) => ({
+    fixed: false,
     key: f.key,
     width:
       r.tree && f === shown[0]
@@ -674,6 +729,33 @@ export function Crud({
       ),
   }))
   const bulk = !r.tree && !r.single && !r.readonly && can('delete')
+  if (wide) {
+    let available = gridWidth - (bulk ? 44 : 0) - (sample.length ? width : 0) - 160
+    for (const col of cols) {
+      const field = shown.find((f) => f.key === col.key)!
+      const size = pref.widths?.[col.key] ?? col.width
+      col.width = size
+      if (pref.frozen?.includes(col.key)) {
+        available -= size
+        col.fixed = available >= 0
+      }
+      col.title = (
+        <div className="adjustable-heading">
+          <span>{col.title}</span>
+          <ResizeHandle
+            label={field.label}
+            width={size}
+            commit={(next) => {
+              const widths = { ...pref.widths }
+              if (next == null) delete widths[col.key]
+              else widths[col.key] = next
+              configure({ ...pref, widths })
+            }}
+          />
+        </div>
+      )
+    }
+  }
   // Align the last fully visible field with the fixed actions on phones.
   if (!wide && gridWidth && gridWidth < 520 && cols.length) {
     const space = gridWidth - (bulk ? 44 : 0) - (sample.length ? width : 0) - 2
@@ -700,6 +782,7 @@ export function Crud({
   if (sample.length)
     cols.push({
       key: 'actions',
+      fixed: false,
       title: '操作',
       width,
       render: (row: Row) => <Actions items={commands(row)} compact={compact} />,
@@ -716,9 +799,10 @@ export function Crud({
       ],
       required: false,
     })
-  if (showOrganizations && orgs.data && !wide) {
+  const planFields: Field[] = r.tree ? [{ key: 'keyword', label: '节点' }] : [...fs]
+  if (showOrganizations && orgs.data) {
     const nodes = flatten(list(orgs.data))
-    fs.unshift({
+    const organization: Field = {
       key: 'orgIdGroup',
       label: '所属组织',
       choices: [
@@ -727,13 +811,24 @@ export function Crud({
         ...nodes.map((n) => ({ label: '　'.repeat(n.depth) + n.orgName, value: orgGroup(n) })),
       ],
       required: false,
-    })
+    }
+    planFields.unshift(organization)
+    if (!wide) fs.unshift(organization)
   }
+  const filterButton = (
+    <button className="query-more pref-trigger" type="button" onClick={() => manage(true)}>
+      <Bookmark size={14} />
+      常用筛选{plans.length ? ' (' + plans.length + ')' : ''}
+    </button>
+  )
   const dismiss = useRef<null | (() => void)>(null)
   const done = () => {
     if (dismiss.current) dismiss.current()
     else show(undefined)
-    notify('操作成功')
+    if (action?.name === '批量删除') {
+      notify('批量删除请求已处理，共提交 ' + action.row.ids.length + ' 条，请核对刷新后的列表')
+      void refreshInbox()
+    } else notify('操作成功')
     select([])
     if (action?.name === '生成代码' || action?.name === '生成菜单') return
     cache.invalidateQueries({ queryKey: ['list', k] })
@@ -775,14 +870,7 @@ export function Crud({
                 className="query"
                 onSubmit={(e) => {
                   e.preventDefault()
-                  const reversed = fs.find(
-                    (f) =>
-                      f.key.endsWith('_BEGIN') &&
-                      draft[f.key] &&
-                      draft[f.key.replace(/_BEGIN$/, '_END')] &&
-                      draft[f.key] > draft[f.key.replace(/_BEGIN$/, '_END')],
-                  )
-                  if (reversed) {
+                  if (reversedRange(fs, draft)) {
                     warn('开始时间不能晚于结束时间')
                     expand(true)
                     return
@@ -817,6 +905,7 @@ export function Crud({
                     查询
                   </Button>
                   <Button onClick={resetFilters}>重置</Button>
+                  {filterButton}
                   {fs.length > (wide ? 3 : 2) && (
                     <button
                       type="button"
@@ -845,6 +934,7 @@ export function Crud({
                       onChange={(e) => find(e.target.value)}
                     />
                   </label>
+                  {filterButton}
                   {Object.keys(expanded).length > 0 && (
                     <button
                       type="button"
@@ -876,7 +966,7 @@ export function Crud({
                     !r.list &&
                     !preset.orgIdGroup &&
                     (can('export') || (k === 'system/op-logs' && can('select')))
-                      ? [{ label: '导出', run: () => task.run(() => excel(k, filter)) }]
+                      ? [{ label: '导出', disabled: task.busy, run: exportData }]
                       : []),
                     ...(bulk
                       ? [
@@ -884,7 +974,7 @@ export function Crud({
                             label: '批量删除',
                             disabled: !selected.length,
                             danger: true,
-                            run: () => act('批量删除', { ids: selected }),
+                            run: deleteSelected,
                           },
                         ]
                       : []),
@@ -897,11 +987,11 @@ export function Crud({
               )}
               <TableTools
                 fields={fields}
-                pinned={r.tree ? fields[0]?.key : undefined}
-                hidden={hidden}
-                hide={hide}
+                pinned={pinned}
+                layout={{ hidden, order: pref.order, frozen: pref.frozen, widths: pref.widths }}
+                save={(layout) => configure({ ...layout, density })}
                 density={density}
-                setDensity={setDensity}
+                setDensity={(density) => configure({ ...pref, density })}
                 reload={reload}
                 loading={data.isFetching}
               />
@@ -918,17 +1008,13 @@ export function Crud({
                     !r.list &&
                     !preset.orgIdGroup &&
                     (can('export') || (k === 'system/op-logs' && can('select'))) && (
-                      <Button busy={task.busy} onClick={() => task.run(() => excel(k, filter))}>
+                      <Button busy={task.busy} onClick={exportData}>
                         <ArrowDownToLine size={14} />
                         导出
                       </Button>
                     )}
                   {bulk && (
-                    <Button
-                      danger
-                      disabled={!selected.length}
-                      onClick={() => act('批量删除', { ids: selected })}
-                    >
+                    <Button danger disabled={!selected.length} onClick={deleteSelected}>
                       <Trash2 size={14} />
                       批量删除{selected.length ? ' (' + selected.length + ')' : ''}
                     </Button>
@@ -938,6 +1024,12 @@ export function Crud({
             </div>
           }
         >
+          {progress && (
+            <div className="export-progress" role="status">
+              <span className="spin" />
+              {progress}
+            </div>
+          )}
           {data.isError ? (
             <State error={data.error} retry={() => data.refetch()} />
           ) : (
@@ -992,6 +1084,28 @@ export function Crud({
           )}
         </ListPage>
       </div>
+      {managing && (
+        <FilterEditor
+          fields={planFields}
+          draft={r.tree ? { keyword: local } : draft}
+          items={plans}
+          close={() => manage(false)}
+          update={(next) => {
+            setPlans(next)
+            if (!persist(filterKey, next)) notify('浏览器存储不可用，筛选方案仅本次有效', true)
+          }}
+          apply={(values) => {
+            warn('')
+            if (r.tree) {
+              find(String(values.keyword))
+              return
+            }
+            change(values)
+            expand(fs.slice(wide ? 3 : 2).some((f) => Object.hasOwn(values, f.key)))
+            apply(values)
+          }}
+        />
+      )}
       {action && (
         <Dismiss.Provider value={dismiss}>
           <Dialog resource={r} {...action} done={done} close={() => show(undefined)} />

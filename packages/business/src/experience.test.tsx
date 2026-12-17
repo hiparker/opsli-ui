@@ -151,7 +151,13 @@ it('隐藏、显示、重置列时至少保留一列，请求中不能再次刷�
   const reload = vi.fn(),
     hide = vi.fn(),
     setDensity = vi.fn()
-  const kit: Pick<Kit, 'Actions'> = {
+  const kit: Pick<Kit, 'Actions' | 'Panel'> = {
+    Panel: ({ children, save }) => (
+      <div>
+        {children}
+        <button onClick={save}>保存</button>
+      </div>
+    ),
     Actions: ({ items }: { items: MenuAction[] }) => (
       <>
         {items.map((v) => (
@@ -169,8 +175,8 @@ it('隐藏、显示、重置列时至少保留一列，请求中不能再次刷�
           { key: 'name', label: '姓名' },
           { key: 'email', label: '邮箱' },
         ]}
-        hidden={hidden}
-        hide={hide}
+        layout={{ hidden }}
+        save={hide}
         density="标准"
         setDensity={setDensity}
         loading={loading}
@@ -182,15 +188,22 @@ it('隐藏、显示、重置列时至少保留一列，请求中不能再次刷�
   fireEvent.click(screen.getByText('紧凑'))
   expect(setDensity).toHaveBeenCalledWith('紧凑')
   fireEvent.click(screen.getByTitle('刷新表格'))
-  fireEvent.click(screen.getByText('✓ 邮箱'))
-  expect(hide).toHaveBeenCalledWith(['email'])
+  fireEvent.click(screen.getByTitle('列设置'))
+  fireEvent.click(screen.getByLabelText('邮箱'))
+  expect(screen.getByLabelText('姓名').hasAttribute('disabled')).toBe(true)
+  expect(hide).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('保存'))
+  expect(hide).toHaveBeenCalledWith({ hidden: ['email'] })
   view.rerender(controls(['email'], true))
   fireEvent.click(screen.getByTitle('刷新表格'))
   expect(reload).toHaveBeenCalledOnce()
-  expect(screen.getByText('✓ 姓名').hasAttribute('disabled')).toBe(true)
-  fireEvent.click(screen.getByText('邮箱'))
+  fireEvent.click(screen.getByTitle('列设置'))
+  fireEvent.click(screen.getByLabelText('邮箱'))
+  expect(screen.getByLabelText('姓名').hasAttribute('disabled')).toBe(false)
+  fireEvent.click(screen.getByLabelText('上移邮箱'))
   fireEvent.click(screen.getByText('恢复默认'))
-  expect(hide.mock.calls).toEqual([[['email']], [[]], [[]]])
+  fireEvent.click(screen.getByText('保存'))
+  expect(hide.mock.calls).toEqual([[{ hidden: ['email'] }], [{ hidden: [] }]])
   expect(columnWidth({ key: 'email', label: '邮箱' })).toBeGreaterThan(
     columnWidth({ key: 'name', label: '姓名' }),
   )

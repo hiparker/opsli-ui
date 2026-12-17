@@ -1,3 +1,5 @@
+import { ColumnEditor } from './list-panels'
+import type { Layout } from './list-preferences'
 import { useActive } from './view'
 import { useState, useMemo, useLayoutEffect } from 'react'
 import {
@@ -95,8 +97,8 @@ export function Sort({ label, dir, change }: { label: string; dir?: string; chan
 export function TableTools({
   fields,
   pinned,
-  hidden,
-  hide,
+  layout,
+  save,
   density,
   setDensity,
   reload,
@@ -104,14 +106,15 @@ export function TableTools({
 }: {
   fields: Field[]
   pinned?: string
-  hidden: string[]
-  hide: (keys: string[]) => void
+  layout: Layout
+  save: (layout: Layout) => void
   density: string
   setDensity: (d: string) => void
   reload: () => void
   loading: boolean
 }) {
   const { Actions: Menu } = useUI()
+  const [editing, edit] = useState(false)
   return (
     <div className="grid-tools">
       <button title="刷新表格" onClick={reload} disabled={loading}>
@@ -128,22 +131,18 @@ export function TableTools({
           <Rows3 size={17} />
         </button>
       </Menu>
-      <Menu
-        label="列设置"
-        items={[
-          ...fields.map((f) => ({
-            label: (hidden.includes(f.key) ? '　' : '✓ ') + f.label,
-            disabled: f.key === pinned || (hidden.length === fields.length - 1 && !hidden.includes(f.key)),
-            run: () =>
-              hide(hidden.includes(f.key) ? hidden.filter((k) => k !== f.key) : [...hidden, f.key]),
-          })),
-          { label: '恢复默认', run: () => hide([]) },
-        ]}
-      >
-        <button title="列设置">
-          <Columns3 size={17} />
-        </button>
-      </Menu>
+      <button type="button" title="列设置" onClick={() => edit(true)}>
+        <Columns3 size={17} />
+      </button>
+      {editing && (
+        <ColumnEditor
+          fields={fields}
+          pinned={pinned}
+          layout={layout}
+          save={save}
+          close={() => edit(false)}
+        />
+      )}
     </div>
   )
 }
@@ -210,26 +209,6 @@ export function OrgTree({
       ))}
     </aside>
   )
-}
-export function readTablePref(key: string): { hidden: string[]; density: string } {
-  try {
-    const raw = localStorage.getItem(key)
-    if (!raw) return { hidden: [], density: '标准' }
-    const parsed = JSON.parse(raw) as { hidden?: unknown; density?: unknown }
-    return {
-      hidden: Array.isArray(parsed.hidden) ? parsed.hidden.map(String) : [],
-      density: typeof parsed.density === 'string' && ['紧凑', '标准', '宽松'].includes(parsed.density) ? parsed.density : '标准',
-    }
-  } catch {
-    return { hidden: [], density: '标准' }
-  }
-}
-export function writeTablePref(key: string, pref: { hidden: string[]; density: string }) {
-  try {
-    localStorage.setItem(key, JSON.stringify(pref))
-  } catch {
-    // 忽略隐私模式或配额异常
-  }
 }
 export function highlightParts(text: string, keyword: string): { text: string; hit: boolean }[] {
   const kw = keyword.trim()

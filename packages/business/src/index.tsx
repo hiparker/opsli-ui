@@ -30,6 +30,10 @@ import { resources, lookup } from './resources'
 import { menuIcons } from './icons'
 import { Crud } from './crud'
 import { Dashboard } from './overview'
+import { Workbench, useWorkbench, menuEntries, matchEntries } from './workbench'
+import { Inbox, InboxBell } from './inbox'
+import { Notices } from './notices'
+import { GlobalSearch } from './global-search'
 import {
   Sun,
   Moon,
@@ -59,6 +63,8 @@ import {
 } from 'lucide-react'
 import './style.css'
 import './experience.css'
+import './preferences.css'
+import './workbench.css'
 import { Face } from './avatar'
 import { Active, ViewState } from './view'
 import { ChevronRight as Next, ListFilter } from 'lucide-react'
@@ -78,6 +84,10 @@ const Monitor = lazy(() => import('./monitor'))
 const known: Pages = {
   'index/index': Dashboard,
   personal: Profile,
+  'messages/notices': () => <Notices mode="notice" />,
+  'messages/templates': () => <Notices mode="template" />,
+  'messages/sent': () => <Notices mode="sent" />,
+  'messages/inbox': () => <Inbox />,
   'modules/system/setManagement/index': Options,
   'modules/system/monitorManagement/index': Monitor,
 }
@@ -108,7 +118,13 @@ function Alerts() {
       onMouseLeave={() => pause(false)}
     >
       {Alert ? (
-        <Alert type={n.error ? 'error' : 'success'} text={n.text} action={conflictAction} close={close} floating />
+        <Alert
+          type={n.error ? 'error' : 'success'}
+          text={n.text}
+          action={conflictAction}
+          close={close}
+          floating
+        />
       ) : (
         <div className={'toast ' + (n.error ? 'error' : '')} role="alert">
           {n.text}
@@ -235,7 +251,7 @@ type Pref = typeof defaults
 function Shell({ pages, pref, set }: { pages: Pages; pref: Pref; set: (p: Pref) => void }) {
   const { user, menus, token } = useSession(),
     { edition, Button, Panel, Breadcrumb, TabBar, NavMenu } = useUI(),
-    { pathname } = useLocation(),
+    { pathname, search: query, hash } = useLocation(),
     go = useNavigate()
   const wide = useWide()
   const [folded, fold] = useState(false),
@@ -322,9 +338,9 @@ function Shell({ pages, pref, set }: { pages: Pages; pref: Pref; set: (p: Pref) 
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        if (wide) fold(false)
-        else setMobile(true)
-        requestAnimationFrame(() => bar?.querySelector<HTMLInputElement>('.nav-search input')?.focus())
+        if (e.isComposing || e.repeat) return
+        setMobile(false)
+        show('搜索')
       }
     }
     if (horizontal) {
@@ -425,23 +441,16 @@ function Shell({ pages, pref, set }: { pages: Pages; pref: Pref; set: (p: Pref) 
       })
     }
   }, [pathname, menus])
-  const results = useMemo(
-    () =>
-      all.filter(
-        (t) =>
-          !t.external &&
-          !t.hidden &&
-          (t.label + ' ' + t.path).toLowerCase().includes(term.toLowerCase().trim()),
-      ),
-    [all, term],
-  )
+  const workbench = useWorkbench(edition, user, menus, focus)
+  const searchable = useMemo(() => [...menuEntries(tree).values()], [tree])
+  const results = useMemo(() => matchEntries(searchable, term), [searchable, term])
   const navNodes = useMemo(() => toNavNodes(term.trim() ? results : tree), [term, results, tree])
   if (!token) {
     if (pathname === '/register' && Demo) return <Demo name="register" />
     return pathname === '/login' ? (
       <Login />
     ) : (
-      <Navigate replace to={'/login?redirect=' + encodeURIComponent(location.hash.slice(1))} />
+      <Navigate replace to={'/login?redirect=' + encodeURIComponent(pathname + query + hash)} />
     )
   }
   if (!user)
@@ -513,8 +522,11 @@ function Shell({ pages, pref, set }: { pages: Pages; pref: Pref; set: (p: Pref) 
     setSpinning(true)
     setTimeout(() => setSpinning(false), 520)
     const r = current && resources[lookup(current.key)]
-    const group =
-      current?.key === 'index/index'
+    const group = current?.key.startsWith('messages/')
+      ? current.key === 'messages/inbox'
+        ? 'inbox'
+        : 'notice'
+      : current?.key === 'index/index'
         ? 'recent'
         : current?.key === 'personal'
           ? 'my-org'
@@ -672,7 +684,16 @@ function Shell({ pages, pref, set }: { pages: Pages; pref: Pref; set: (p: Pref) 
               }
             }}
           />
-          {!term && wide && <kbd>{/Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>}
+          {!term && wide && (
+            <button
+              type="button"
+              className="global-key"
+              aria-label="打开全局搜索"
+              onClick={() => show('搜索')}
+            >
+              <kbd>{/Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
+            </button>
+          )}
         </div>
         <nav
           aria-label="菜单"
@@ -756,6 +777,10 @@ function Shell({ pages, pref, set }: { pages: Pages; pref: Pref; set: (p: Pref) 
               </span>
             )}
             <div className="tools">
+              <InboxBell open={() => show('消息')} />
+              <button title="全局搜索" aria-keyshortcuts="Control+k Meta+k" onClick={() => show('搜索')}>
+                <Search />
+              </button>
               <button title="刷新页面" onClick={refreshPage}>
                 <RefreshCw className={spinning ? 'spin-once' : ''} />
               </button>
@@ -843,26 +868,52 @@ function Shell({ pages, pref, set }: { pages: Pages; pref: Pref; set: (p: Pref) 
               </div>
             ))}
         </div>
-        <main className="content">
-          {!current && <Missing denied={pathname === '/401'} />}
-          {live.map((t) => (
-            <div key={t.path + '-' + (refresh[t.path] || 0)} data-route={t.path} hidden={t.path !== focus}>
-              <Suspense fallback={<State loading />}>
-                <ViewState.Provider value={storage(t.path)}>
-                  <Active.Provider value={t.path === focus}>
-                    <CachedPage route={t} pages={pages} />
-                  </Active.Provider>
-                </ViewState.Provider>
-              </Suspense>
-            </div>
-          ))}
-        </main>
+        <Workbench.Provider value={workbench}>
+          <main className="content">
+            {!current && (
+              <Missing
+                denied={pathname === '/401' || /^\/messages\/(notices|templates|sent)$/.test(pathname)}
+              />
+            )}
+            {live.map((t) => (
+              <div
+                key={t.path + '-' + (refresh[t.path] || 0)}
+                data-route={t.path}
+                hidden={t.path !== focus}
+              >
+                <Suspense fallback={<State loading />}>
+                  <ViewState.Provider value={storage(t.path)}>
+                    <Active.Provider value={t.path === focus}>
+                      <CachedPage route={t} pages={pages} />
+                    </Active.Provider>
+                  </ViewState.Provider>
+                </Suspense>
+              </div>
+            ))}
+          </main>
+        </Workbench.Provider>
         <div className="app-footer" role="contentinfo">
           <span>Copyright</span>
           <Copyright size={13} aria-hidden="true" />
           <span>OPSLI快速开发平台 开源免费版 {new Date().getFullYear()}</span>
         </div>
       </div>
+      {dialog === '消息' && <Inbox close={() => show('')} />}
+      {dialog === '搜索' && (
+        <GlobalSearch
+          entries={searchable}
+          pins={workbench.pins}
+          recent={workbench.recent}
+          actions={{
+            消息中心: () => show('消息'),
+            个人中心: () => go(personal.path),
+            外观设置: () => show('外观'),
+            切换主题: () => flip('dark'),
+          }}
+          go={go}
+          close={() => show('')}
+        />
+      )}
       {dialog === '外观' && (
         <Panel size="small" title="外观设置" close={() => show('')}>
           <h3>主题色</h3>
