@@ -286,7 +286,7 @@ function Dialog(p: EditorProps) {
       </Panel>
     )
   if (['角色', '分配组织', '菜单授权', '修改密码'].includes(name)) return <Assignment {...p} />
-  if (['删除', '批量删除', '重置密码', '启用', '停用', '同步'].includes(name)) {
+  if (['删除', '批量删除', '重置密码', '启用', '停用'].includes(name)) {
     const isUser = r.path === users.path
     return (
       <Panel
@@ -303,7 +303,6 @@ function Dialog(p: EditorProps) {
                 isUser ? 'secure' : 'params',
                 row.ids ? { ids: row.ids.join(',') } : { id: row.id },
               )
-            else if (name === '同步') await call(api + r.path + '/sync', 'params', { id: row.id })
             else if (name === '重置密码')
               await call(account + 'resetPasswordById', 'secure', { userId: row.id })
             else {
@@ -316,8 +315,7 @@ function Dialog(p: EditorProps) {
           })
         }
       >
-        {name === '同步' ? '同步会覆盖现有字段配置。' : ''}是否{name}{' '}
-        {row.ids ? row.ids.length + ' 条记录' : title(row)}？
+        是否{name} {row.ids ? row.ids.length + ' 条记录' : title(row)}？
       </Panel>
     )
   }

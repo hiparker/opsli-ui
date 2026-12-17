@@ -51,6 +51,14 @@ export function getSubList(data) {
   });
 }
 
+export function previewSync(data) {
+  return request({
+    url: "/api/v1/generator/table/syncPreview",
+    method: "post",
+    params: data,
+  });
+}
+
 export function doSync(data) {
   return request({
     url: "/api/v1/generator/table/sync",

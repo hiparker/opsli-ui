@@ -266,16 +266,20 @@ test('生成的汽车页面增删改查和下载', async ({ page }) => {
     汽车名称: key,
     汽车类型: 'SUV',
     汽车品牌: 'QA',
-    生产日期: '2025-01-02',
     是否启用: '1',
   }))
     await panel(page)
       .locator('[aria-label="' + label + '"]')
       .fill(value)
+  const date = panel(page).getByRole('textbox', { name: '生产日期' })
+  await date.fill('2025-01-02')
+  await date.press('Enter')
+  await expect(date).toHaveValue('2025-01-02')
   await save(page)
   await main.getByPlaceholder('汽车名称').fill(key)
   await main.getByRole('button', { name: /^查\s*询$/ }).click()
   const row = main.locator('tbody tr').filter({ hasText: key }).first()
+  await expect(row).toContainText('2025-01-02')
   await row.getByText('编辑').click()
   await panel(page).getByPlaceholder('汽车品牌').fill('QA2')
   await save(page)
@@ -1014,4 +1018,99 @@ test('数据表编辑分步弹窗保留字段草稿和来源列表', async ({ pa
   await expect(dialog).toHaveCount(0)
   await expect(term).toHaveValue('test_car')
   await expect(row).toBeVisible()
+})
+
+test('同步必须预览，取消和危险变更均不写入', async ({ page }, info) => {
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  let blocked = false
+  let fingerprint = 'v1'
+  const writes: string[] = []
+  await page.route('**/opsli-boot/**', async (route) => {
+    const url = new URL(route.request().url())
+    const action = url.pathname.split('/').pop()!
+    const data: Record<string, unknown> = {
+      getInfo: { ...testUser, perms: ['dev_generator_select', 'dev_generator_sync'] },
+      findMenuTree: [
+        ...testMenus,
+        { path: '/tables', title: '代码生成器', component: 'views/modules/generator/table/index' },
+      ],
+      getDictListByCode: [],
+      findPage: { total: 1, rows: [{ id: '73', tableName: 'orders', jdbcType: 'mysql' }] },
+      syncPreview: {
+        operation: 'add',
+        tableName: 'orders',
+        columns: [fingerprint === 'v1' ? 'note varchar(30) NULL' : 'note varchar(40) NULL'],
+        fingerprint,
+      },
+    }
+    if (action === 'sync') {
+      writes.push(url.searchParams.get('fingerprint') || '')
+      if (fingerprint === 'v1') {
+        fingerprint = 'v2'
+        return route.fulfill({ json: { code: 50103, msg: '表结构已变化，请重新预览' } })
+      }
+    }
+    if (action === 'syncPreview' && blocked)
+      return route.fulfill({ json: { code: 50104, msg: '字段长度有变化，未执行同步' } })
+    await route.fulfill({ json: { code: 0, data: data[action] } })
+  })
+  await page.goto('/#/tables')
+  const row = page.locator('tbody tr').filter({ hasText: 'orders' }).first()
+  const modal = panel(page)
+  await rowAction(page, row, '同步')
+  await expect(modal).toContainText('仅追加可空字段')
+  await expect(modal).toContainText('note varchar(30)')
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+  expect(writes).toEqual([])
+  await rowAction(page, row, '同步')
+  await modal.getByRole('button', { name: '确认同步' }).click()
+  await expect(modal).toContainText('note varchar(40)')
+  expect(writes).toEqual(['v1'])
+  await modal.getByRole('button', { name: '确认同步' }).click()
+  await expect(modal).toHaveCount(0)
+  expect(writes).toEqual(['v1', 'v2'])
+  blocked = true
+  await rowAction(page, row, '同步')
+  await expect(modal).toContainText('未执行同步')
+  await expect(modal.getByRole('button', { name: '确认同步' })).toHaveCount(0)
+  expect(writes).toEqual(['v1', 'v2'])
+})
+
+test('隔离库建表、追加可空列、重复同步与拒绝缩短字段', async ({ page }, info) => {
+  test.skip(!writes || process.env.OPSLI_SYNC_FIXTURE !== 'yes', '仅一次性同步样例库')
+  await page.goto('/')
+  await enter(page)
+  const main = await view(page, '/deve/generator/creater')
+  await main.getByPlaceholder('表名', { exact: true }).fill('qa_sync_')
+  await main.getByRole('button', { name: /^查\s*询$/ }).click()
+  const modal = panel(page)
+  const prefix = info.project.name === 'arco' ? 'qa_sync_' : 'qa_sync_ant_'
+  for (const name of [prefix + 'recover', prefix + 'add', prefix + 'new']) {
+    const row = main.locator('tbody tr').filter({ hasText: name }).first()
+    await rowAction(page, row, '同步')
+    if (!name.endsWith('recover')) {
+      await expect(modal).toContainText(name.endsWith('add') ? '仅追加可空字段' : '将新建表')
+      await expect(modal).toContainText('extra')
+      await modal.getByRole('button', { name: '确认同步' }).click()
+      await expect(modal).toHaveCount(0)
+      await rowAction(page, row, '同步')
+    }
+    await expect(modal).toContainText('表结构一致')
+    await modal.getByRole('button', { name: '确认同步状态' }).click()
+    await expect(modal).toHaveCount(0)
+  }
+  await rowAction(
+    page,
+    main
+      .locator('tbody tr')
+      .filter({ hasText: prefix + 'block' })
+      .first(),
+    '同步',
+  )
+  await expect(modal).toContainText('未执行同步')
+  await expect(modal.getByRole('button', { name: '确认同步' })).toHaveCount(0)
 })

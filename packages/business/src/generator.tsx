@@ -13,7 +13,7 @@ import {
   Trash2,
   WrapText,
 } from 'lucide-react'
-import { gen, sys, call } from '@opsli/api'
+import { gen, sys, call, BusinessError } from '@opsli/api'
 import { notify } from '@opsli/core'
 import { list, choices, parseFields, validate, validateAll, type Field, type Row } from '@opsli/shared'
 import { useUI, useTask, Fields, focusInvalid, Pick, State } from './ui'
@@ -29,7 +29,83 @@ function compactDir(rawPath: string): string {
   return '…/' + parts.slice(-2).join('/')
 }
 
+type SyncPreview = {
+  operation: 'create' | 'add' | 'unchanged'
+  tableName: string
+  columns: string[]
+  fingerprint: string
+}
+
+function SyncTable({ row, close, done }: EditorProps) {
+  const { Panel } = useUI()
+  const { busy, run } = useTask()
+  const { data, error, refetch, isFetching } = useQuery({
+    queryKey: ['syncPreview', row.id],
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    queryFn: async () => {
+      const plan = await call<SyncPreview>(gen + 'table/syncPreview', 'params', { id: row.id })
+      if (
+        !plan?.fingerprint ||
+        plan.tableName !== row.tableName ||
+        !['create', 'add', 'unchanged'].includes(plan.operation) ||
+        !Array.isArray(plan.columns)
+      )
+        throw Error('无法核对表结构，请刷新列表并确认后端已升级')
+      return plan
+    },
+  })
+  if (!data || error || isFetching)
+    return (
+      <Panel title="同步预览" close={close}>
+        <State loading={isFetching} error={error} retry={() => refetch()} />
+      </Panel>
+    )
+  const save = () =>
+    run(async () => {
+      try {
+        await call(gen + 'table/sync', 'params', { id: row.id, fingerprint: data.fingerprint })
+        done()
+      } catch (error) {
+        if (error instanceof BusinessError && [50103, 50104].includes(error.code)) await refetch()
+        throw error
+      }
+    })
+  const summary = {
+    create: '将新建表',
+    add: '仅追加可空字段，保留已有数据',
+    unchanged: '表结构一致，无需修改数据库',
+  }
+  return (
+    <Panel
+      title={'同步预览 · ' + data.tableName}
+      close={close}
+      busy={busy}
+      action={data.operation === 'unchanged' ? '确认同步状态' : '确认同步'}
+      save={save}
+    >
+      <p>{summary[data.operation]}</p>
+      {data.columns.length > 0 && (
+        <ol className="sync-columns">
+          {data.columns.map((column) => (
+            <li key={column}>
+              <code>{column}</code>
+            </li>
+          ))}
+        </ol>
+      )}
+      <p>已有字段、注释和索引保持不变。删除、改名或修改约束需另行迁移</p>
+    </Panel>
+  )
+}
+
 export default function Generator(p: EditorProps) {
+  return p.name === '同步' ? <SyncTable {...p} /> : <GeneratorEditor {...p} />
+}
+
+function GeneratorEditor(p: EditorProps) {
   const { row, name, resource: r } = p
   const q = useQuery({
     queryKey: ['editor', name, r.path, row.id],

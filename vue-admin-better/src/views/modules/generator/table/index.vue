@@ -205,7 +205,14 @@
 </template>
 
 <script>
-  import { getList, doDelete, doDeleteAll, doSync, doCreateMenu } from "@/api/generator/tableManagement";
+  import {
+    getList,
+    doDelete,
+    doDeleteAll,
+    previewSync,
+    doSync,
+    doCreateMenu,
+  } from "@/api/generator/tableManagement";
   import { isNull } from "@/utils/validate";
   import Edit from "./components/edit/TableEdit.vue";
   import MenuManagementChoose from "@/components/opsli/menu/MenuManagementChoose";
@@ -299,10 +306,36 @@
           }
         }
       },
-      handleSync(row) {
+      async handleSync(row) {
         if (row.id) {
-          this.$baseConfirm("同步后将清除当前表中所有数据，你确定要同步吗", null, async () => {
-            const { msg } = await doSync({ id: row.id });
+          const { data } = await previewSync({ id: row.id });
+          if (
+            !data ||
+            !data.fingerprint ||
+            data.tableName !== row.tableName ||
+            !Array.isArray(data.columns)
+          ) {
+            this.$baseMessage(
+              "无法核对表结构，请刷新列表并确认后端已升级",
+              "error"
+            );
+            return;
+          }
+          const labels = {
+            create: "新建表",
+            add: "仅追加可空字段，保留已有数据",
+            unchanged: "结构一致，仅更新同步状态",
+          };
+          const summary = [
+            row.tableName,
+            labels[data.operation],
+            ...data.columns,
+          ].join(" · ");
+          this.$baseConfirm(summary, "同步预览", async () => {
+            const { msg } = await doSync({
+              id: row.id,
+              fingerprint: data.fingerprint,
+            });
             this.$baseMessage(msg, "success");
             await this.fetchData();
           });
