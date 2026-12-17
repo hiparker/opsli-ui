@@ -42,7 +42,7 @@ export type PanelProps = Content & {
 }
 export type GridProps = {
   rows: Row[]
-  cols: { width?: number; title: ReactNode; key: string; render: (r: Row) => ReactNode }[]
+  cols: { width?: number; fixed?: boolean; title: ReactNode; key: string; render: (r: Row) => ReactNode }[]
   selected?: string[]
   select?: (ids: string[]) => void
   loading: boolean

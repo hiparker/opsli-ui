@@ -68,6 +68,7 @@ it('DES 登录与身份加载', async () => {
   await bootstrap()
   expect(useSession.getState()).toMatchObject({ user: testUser, menus: testMenus, token: 'example' })
   expect(spy.mock.calls[2][0].headers).toEqual({ 'T-Authorization': 'example' })
+  expect(spy.mock.calls[3][0].params).toEqual({ messageMenu: true })
 })
 it('验证码请求、空凭证与上传', async () => {
   const spy = vi
@@ -172,4 +173,27 @@ it('未登录的认证失败、权限不足、下载会话失效分别处理', a
   abort.abort()
   await expect(saveResponse(blob, '', abort.signal)).rejects.toMatchObject({ name: 'AbortError' })
   expect(useSession.getState().token).toBe('new')
+})
+it('导出阶段按真实传输字节提示，未知长度不伪造进度，失败不下载', async () => {
+  const progress = vi.fn()
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click')
+  vi.spyOn(axios, 'request')
+    .mockResolvedValueOnce(response('ticket'))
+    .mockImplementationOnce(async (options) => {
+      const event = { loaded: 2048, bytes: 2048, lengthComputable: false }
+      options.onDownloadProgress?.(event)
+      options.onDownloadProgress?.({ ...event, total: 4096, lengthComputable: true })
+      return {
+        ...response(null),
+        data: new Blob([JSON.stringify({ code: 500, msg: '导出失败' })], { type: 'application/json' }),
+      }
+    })
+  await expect(excel('test', {}, false, progress)).rejects.toThrow('导出失败')
+  expect(progress.mock.calls.flat()).toEqual([
+    '正在获取导出凭证…',
+    '正在生成 Excel 文件…',
+    '已接收 2 KB',
+    '正在下载 50%',
+  ])
+  expect(click).not.toHaveBeenCalled()
 })

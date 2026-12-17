@@ -496,7 +496,7 @@ const kit: Kit = {
           dataIndex: c.key,
           key: c.key,
           width: c.width,
-          fixed: c.key === 'actions' ? 'right' : undefined,
+          fixed: c.key === 'actions' ? 'right' : c.fixed ? 'left' : undefined,
           render: (_, r) => c.render(r),
         }))}
       />

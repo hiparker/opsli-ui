@@ -14,7 +14,8 @@ import {
   type Kit,
   type ControlProps,
 } from './ui'
-import { highlightParts, readTablePref, writeTablePref } from './table-tools'
+import { highlightParts } from './table-tools'
+import { readTablePref, persist } from './list-preferences'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { cache } from '@opsli/core'
 import { yes } from '@opsli/shared'
@@ -150,7 +151,7 @@ it('表格列显示与密度偏好本地持久化及异常兜底', () => {
   const key = 'opsli-table-pref:test:users'
   localStorage.removeItem(key)
   expect(readTablePref(key)).toEqual({ hidden: [], density: '标准' })
-  writeTablePref(key, { hidden: ['remark', 'loginIp'], density: '紧凑' })
+  persist(key, { hidden: ['remark', 'loginIp'], density: '紧凑' })
   expect(readTablePref(key)).toEqual({ hidden: ['remark', 'loginIp'], density: '紧凑' })
   localStorage.setItem(key, '{bad-json')
   expect(readTablePref(key)).toEqual({ hidden: [], density: '标准' })

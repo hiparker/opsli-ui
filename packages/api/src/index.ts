@@ -125,7 +125,13 @@ export function decrypt(text: string, key: string) {
   ) as Row
 }
 const publicKey = () => call<string>(api + 'common/public-key')
-export async function call<T = Row>(url: string, method: Method = 'get', args: Row = {}): Promise<T> {
+type DownloadProgress = (loaded: number, total?: number) => void
+export async function call<T = Row>(
+  url: string,
+  method: Method = 'get',
+  args: Row = {},
+  download?: DownloadProgress,
+): Promise<T> {
   if (!/^\/(api\/v1\/|system\/)[\w/-]+$/.test(url)) throw Error('无效接口地址')
   const { epoch, token } = useSession.getState()
   const body = method === 'secure' ? seal(args, await publicKey()) : args
@@ -143,6 +149,7 @@ export async function call<T = Row>(url: string, method: Method = 'get', args: R
     params,
     paramsSerializer: { indexes: null },
     data: query ? undefined : body,
+    onDownloadProgress: download ? ({ loaded, total }) => download(loaded, total) : undefined,
     responseType: method === 'file' ? 'blob' : 'text',
     timeout: method === 'file' || body instanceof FormData ? 180000 : 25000,
     transformResponse: (v) => v,
@@ -183,21 +190,41 @@ export async function login(data: Row, code: boolean) {
 export async function bootstrap() {
   const epoch = useSession.getState().epoch
   const user = await call<User>(account + 'getInfo')
-  const menus = await call<Menu[]>(sys + 'menu/findMenuTree', 'post')
+  const menus = await call<Menu[]>(sys + 'menu/findMenuTree', 'params', { messageMenu: true })
   if (epoch !== useSession.getState().epoch) throw new DOMException('会话已切换', 'AbortError')
   useSession.setState({ user, menus })
   return user
 }
 export const sendCode = (type: string, principal: string, purpose = '0') =>
   call(api + 'common/' + type + '/create-code', 'secure', { [type]: principal, type: purpose })
-export async function excel(path: string, params: Row, template = false) {
+export async function excel(
+  path: string,
+  params: Row,
+  template = false,
+  progress?: (text: string) => void,
+) {
+  progress?.('正在获取导出凭证…')
   const cert = await call<string>(
     api + path + '/excel/auth/' + (template ? 'import-template-export' : 'export'),
     'get',
     params,
   )
   if (!cert) throw Error('未获得下载凭证')
-  await call(api + path + '/excel/export/' + cert, 'file', params)
+  progress?.('正在生成 Excel 文件…')
+  await call(
+    api + path + '/excel/export/' + cert,
+    'file',
+    params,
+    progress
+      ? (loaded, total) => {
+          progress(
+            total
+              ? '正在下载 ' + Math.min(100, Math.floor((loaded / total) * 100)) + '%'
+              : '已接收 ' + Math.ceil(loaded / 1024) + ' KB',
+          )
+        }
+      : undefined,
+  )
 }
 export async function upload(url: string, file: File) {
   const form = new FormData()
