@@ -1626,6 +1626,18 @@
             content: "发布3.0.1",
             timestamp: "2026-12-17",
           },
+          {
+            content: "React 双工作台新增全局搜索、常用入口、表格列设置和常用筛选",
+            timestamp: "2026-12-17",
+          },
+          {
+            content: "后端及 React 双前端新增通知公告、消息模板、发送记录与个人消息，支持实时提醒",
+            timestamp: "2026-12-17",
+          },
+          {
+            content: "发布3.1.0",
+            timestamp: "2026-12-17",
+          },
         ];
         data.map((item, index) => {
           if (index === data.length - 1) {
