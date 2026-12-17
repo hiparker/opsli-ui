@@ -1,5 +1,6 @@
 import {
   Home,
+  Bell,
   Users,
   Settings,
   Wrench,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react'
 export const menuIcons: Record<string, LucideIcon> = {
   home: Home,
+  bell: Bell,
   users: Users,
   user: Users,
   cog: Settings,

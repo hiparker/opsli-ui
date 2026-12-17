@@ -1,20 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import {
-  ArrowUpRight,
-  Users,
-  Database,
-  Boxes,
-  ShieldCheck,
-  BookOpen,
-  Globe,
-  GitBranch,
-  ChevronRight,
-} from 'lucide-react'
-import { allowed, leaves, routes, useSession } from '@opsli/core'
+import { ArrowUpRight, BookOpen, Globe, GitBranch, RefreshCw } from 'lucide-react'
+import { allowed, useSession } from '@opsli/core'
+import { Workbench } from './workbench'
+import { Shortcuts } from './shortcuts'
+import { lookup } from './resources'
 import { sys, call } from '@opsli/api'
-import { list } from '@opsli/shared'
 import { useActive } from './view'
 import { State, useUI } from './ui'
 import { Face } from './avatar'
@@ -137,181 +129,154 @@ export function Chart({
   )
 }
 
-function MetricValue({ value }: { value: string | number }) {
-  const node = useRef<HTMLElement>(null)
-  useEffect(() => {
-    if (typeof value !== 'number' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const start = performance.now()
-    let frame = 0
-    const tick = (now: number) => {
-      if (!node.current) return
-      const t = Math.min(1, Math.max(0, (now - start) / 420))
-      node.current.textContent = String(Math.round((1 - (1 - t) ** 3) * value))
-      if (t < 1) frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [value])
+type Activity = {
+  id: string
+  description: string | null
+  operationType: string | null
+  operator: string | null
+  createTime: string | null
+}
+
+const badges = {
+  delete: ['删除', 'danger'],
+  insert: ['新增', 'success'],
+  update: ['更新', 'brand'],
+  select: ['查询', 'default'],
+} as const
+
+function ActivityList({ path }: { path?: string }) {
+  const active = useActive()
+  const { Tag } = useUI()
+  const epoch = useSession((s) => s.epoch)
+  const logs = useQuery({
+    queryKey: ['workbench', 'recent', epoch],
+    enabled: active,
+    queryFn: () => call<Activity[]>(sys + 'op-logs/recent'),
+  })
   return (
-    <strong ref={node} aria-label={String(value)}>
-      {value}
-    </strong>
+    <article className="board bench-log">
+      <div className="bench-heading">
+        <h2>最近活动</h2>
+        <div className="flex">
+          <button
+            className="bench-link"
+            title="刷新最近活动"
+            aria-label="刷新最近活动"
+            disabled={logs.isFetching}
+            onClick={() => void logs.refetch()}
+          >
+            <RefreshCw size={14} className={logs.isFetching ? 'spin' : ''} />
+          </button>
+          {path && (
+            <Link className="bench-link" to={path}>
+              全部日志 <ArrowUpRight size={14} />
+            </Link>
+          )}
+        </div>
+      </div>
+      {logs.error || logs.isLoading ? (
+        <State loading={logs.isLoading} error={logs.error} retry={() => void logs.refetch()} />
+      ) : logs.data?.length ? (
+        logs.data.map((e) => {
+          const key = e.operationType?.toLowerCase() || ''
+          const [label, tone] = Object.hasOwn(badges, key)
+            ? badges[key as keyof typeof badges]
+            : (['操作', 'default'] as const)
+          return (
+            <div className="activity-row" key={e.id}>
+              <div className="activity-main">
+                {Tag ? (
+                  <Tag tone={tone}>{label}</Tag>
+                ) : (
+                  <span className={'activity-badge ' + tone}>{label}</span>
+                )}
+                <span className="activity-text" title={e.description || undefined}>
+                  {e.description || '系统操作'}
+                </span>
+              </div>
+              <small title={e.createTime || undefined}>
+                {[e.operator, e.createTime?.slice(5, 16)].filter(Boolean).join(' · ')}
+              </small>
+            </div>
+          )
+        })
+      ) : (
+        <div className="bench-empty">暂无操作记录</div>
+      )}
+    </article>
   )
 }
 
-const metrics = [
-  ['可访问页面', Boxes],
-  ['操作权限', ShieldCheck],
-  ['当前角色', Users],
-  ['组织范围', Database],
-] as const
-
-function actionKind(text: string): { label: string; tone: 'success' | 'danger' | 'brand' | 'default' } {
-  if (/删|移除|清空|停/.test(text)) return { label: '删除', tone: 'danger' }
-  if (/增|建|导|登/.test(text)) return { label: '新增', tone: 'success' }
-  if (/授|改|更|配|启/.test(text)) return { label: '更新', tone: 'brand' }
-  return { label: '操作', tone: 'default' }
-}
-
 export function Dashboard() {
-  const { menus, user } = useSession(),
-    { edition, Tag } = useUI(),
-    tree = routes(menus, false)
-  const pages = leaves(tree).filter((t) => !t.external && !t.hidden && t.key !== 'index/index')
-  const active = useActive()
-  const logs = useQuery({
-    queryKey: ['recent'],
-    enabled: active && allowed(user, 'system_op_logs_select'),
-    queryFn: () => call(sys + 'op-logs/findPage', 'get', { pageNo: 1, pageSize: 50 }),
-  })
-  const entries = list(logs.data),
-    groups = tree
-      .filter((n) => n.path !== '/')
-      .map((n) => ({ name: n.label, count: leaves([n]).filter((l) => !l.external).length }))
-  const numbers = [
-    pages.length,
-    user?.perms?.length || 0,
-    user?.roles?.length || 0,
-    user?.switchTenantId ? '租户' : user?.tenantId === '0' ? '系统' : '本租户',
-  ]
-  const notes = [
-    `覆盖 ${groups.length} 个业务模块`,
-    '已按当前角色自动授权',
-    user?.roleNames || '当前登录身份',
-    user?.switchTenantId ? '已切换至目标租户' : '默认平台数据域',
-  ]
-  const today = new Date().toLocaleDateString('zh-CN', {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  })
-
+  const { user } = useSession()
+  const { entries } = useContext(Workbench)!
+  const pages = [...entries.values()]
+  const counts = new Map<string, number>()
+  for (const page of pages) {
+    const group = page.group.split(' / ')[0] || '其他'
+    counts.set(group, (counts.get(group) || 0) + 1)
+  }
+  const groups = [...counts].sort((a, b) => b[1] - a[1])
+  const today = new Date().toLocaleDateString('zh-CN', { weekday: 'long', month: 'long', day: 'numeric' })
+  const canRead = allowed(user, 'system_op_logs_select')
   return (
-    <section>
+    <section className="workbench">
       <div className="board welcome-banner">
-        <div className="welcome-user">
+        <Link className="welcome-user" to="/personal/center" title="个人中心">
           <Face />
           <div>
             <h1>{user?.realName}，欢迎回来</h1>
-            <p className="muted">
-              {[user?.roleNames, today].filter(Boolean).join(' · ')}
-            </p>
+            <p className="muted">{[user?.roleNames, today].filter(Boolean).join(' · ')}</p>
           </div>
-        </div>
-        <Link className="quiet" to="/personal/center">
-          个人中心 <ArrowUpRight size={14} />
         </Link>
-      </div>
-
-      <div className="metrics">
-        {metrics.map(([label, Icon], i) => (
-          <article className="board metric" key={label}>
-            <div className="metric-top">
-              <div>
-                <span>{label}</span>
-                <MetricValue value={numbers[i]} />
-              </div>
-              <i>
-                <Icon size={16} />
-              </i>
-            </div>
-            <small className="metric-note-line">{notes[i]}</small>
-          </article>
-        ))}
-      </div>
-
-      <div className="dash">
-        <article className="board">
-          <h2>页面分布</h2>
-          <Chart labels={groups.map((g) => g.name)} values={groups.map((g) => g.count)} bar />
-        </article>
-        <article className="board">
-          <h2>快捷入口</h2>
-          <div className="shortcuts">
-            {pages.slice(0, 6).map((p, i) => {
-              const Icon = [Users, ShieldCheck, Boxes, Globe, BookOpen, Database][i]
-              return (
-                <Link key={p.path} to={p.path}>
-                  <span className="shortcut-icon">
-                    <Icon size={16} />
-                  </span>
-                  <span className="shortcut-text">
-                    <b>{p.label}</b>
-                    <small>{p.path}</small>
-                  </span>
-                  <ArrowUpRight size={14} className="shortcut-arrow" />
-                </Link>
-              )
-            })}
+        <dl className="bench-counts">
+          <div>
+            <dt>业务页面</dt>
+            <dd>{pages.length}</dd>
           </div>
-        </article>
-        <article className="board">
-          <h2>最近活动</h2>
-          {entries.length ? (
-            entries.slice(0, 5).map((e) => {
-              const desc = String(e.description || e.operationType || '系统操作')
-              const badge = actionKind(desc)
-              return (
-                <div className="activity-row" key={e.id}>
-                  <div className="activity-main">
-                    {Tag ? (
-                      <Tag tone={badge.tone}>{badge.label}</Tag>
-                    ) : (
-                      <span className={'activity-badge ' + badge.tone}>{badge.label}</span>
-                    )}
-                    <span className="activity-text">
-                      {desc} · {e.realName || e.username}
-                    </span>
-                  </div>
-                  <small>{e.createTime}</small>
-                </div>
-              )
-            })
+          <div>
+            <dt>操作权限</dt>
+            <dd>{user?.perms?.length || 0}</dd>
+          </div>
+          <div>
+            <dt>当前角色</dt>
+            <dd>{user?.roles?.length || 0}</dd>
+          </div>
+          <div>
+            <dt>组织范围</dt>
+            <dd>{user?.switchTenantId ? '租户' : String(user?.tenantId) === '0' ? '系统' : '本租户'}</dd>
+          </div>
+        </dl>
+      </div>
+      <div className="bench-layout">
+        <Shortcuts />
+        <article className={'board bench-chart' + (canRead ? '' : ' bench-wide')}>
+          <div className="bench-heading">
+            <h2>页面分布</h2>
+            <span>共 {groups.length} 个模块</span>
+          </div>
+          {groups.length ? (
+            <Chart labels={groups.map(([name]) => name)} values={groups.map(([, count]) => count)} bar />
           ) : (
-            <State loading={logs.isLoading} error={logs.error} />
+            <p className="bench-empty">暂无可统计的业务页面</p>
           )}
         </article>
-        <article className="board">
-          <h2>平台公告</h2>
-          <p className="notice-tip">
-            OPSLI 快速开发平台 · {edition === 'arco' ? 'Arco Design' : 'Ant Design'} · 切换租户前请先保存编辑内容
-          </p>
-          {[
-            ['官方文档', 'https://wiki.opsli.bedebug.com'],
-            ['项目源码', 'https://github.com/hiparker/opsli-boot'],
-            ['官方网站', 'https://opsli.com'],
-          ].map(([label, url]) => (
-            <a key={url} className="option" target="_blank" href={url} rel="noreferrer">
-              <span className="flex">
-                <GitBranch size={15} />
-                {label}
-              </span>
-              <ChevronRight size={15} />
-            </a>
-          ))}
-        </article>
+        {canRead && <ActivityList path={pages.find((p) => lookup(p.key) === 'operationLogs')?.path} />}
       </div>
+      <nav className="bench-links" aria-label="平台资源">
+        <a href="https://wiki.opsli.bedebug.com" target="_blank" rel="noreferrer">
+          <BookOpen size={15} />
+          官方文档
+        </a>
+        <a href="https://github.com/hiparker/opsli-boot" target="_blank" rel="noreferrer">
+          <GitBranch size={15} />
+          项目源码
+        </a>
+        <a href="https://opsli.com" target="_blank" rel="noreferrer">
+          <Globe size={15} />
+          官方网站
+        </a>
+      </nav>
     </section>
   )
 }

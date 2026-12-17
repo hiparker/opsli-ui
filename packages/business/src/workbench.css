@@ -1,0 +1,377 @@
+.workbench,
+.shortcut-editor {
+  --bench-accent: color-mix(in srgb, var(--brand) 85%, var(--ink));
+}
+body.dark :is(.workbench, .shortcut-editor) {
+  --bench-accent: color-mix(in srgb, var(--brand) 54%, var(--ink));
+}
+.shortcut-editor .shortcut-icon,
+.workbench .shortcut-icon {
+  color: var(--bench-accent);
+}
+.workbench {
+  container-type: inline-size;
+}
+.workbench .welcome-user {
+  color: var(--ink);
+}
+.welcome-user > div,
+.workbench .welcome-user h1,
+.workbench .welcome-user p {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workbench .welcome-user:hover h1 {
+  color: var(--bench-accent);
+}
+.bench-counts {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  flex: none;
+}
+.bench-counts > div {
+  display: block;
+  border-bottom: 0;
+  white-space: nowrap;
+  padding: 0 clamp(16px, 2.2cqw, 34px);
+  text-align: center;
+}
+.bench-counts > div + div {
+  border-left: 1px solid var(--line);
+}
+.bench-counts dt,
+.bench-heading > span,
+.shortcut-editor small,
+.shortcut-pager,
+.workbench .muted,
+.workbench .shortcut-text small,
+.workbench .activity-row small {
+  font-size: 12px;
+  color: var(--sub);
+}
+.bench-counts dd {
+  margin: 3px 0 0;
+  font-size: 19px;
+  font-weight: 550;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.bench-counts div:last-child dd {
+  font-size: 15px;
+  line-height: 26px;
+}
+.bench-layout {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(335px, 1fr);
+}
+.bench-wide {
+  grid-column: 1/-1;
+}
+.bench-heading,
+.shortcut-modes,
+.shortcut-pager,
+.visit,
+.visit a,
+.bench-link,
+.bench-links,
+.bench-links a,
+.entry-choice,
+.shortcut-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bench-heading {
+  justify-content: space-between;
+  min-height: 28px;
+  margin-bottom: 10px;
+}
+.bench-heading h2 {
+  font-size: 15px;
+  margin: 0;
+  font-weight: 550;
+}
+.bench-link,
+.bench-links a {
+  font-size: 13px;
+  gap: 5px;
+  padding: 4px 0;
+  color: var(--bench-accent);
+  line-height: 20px;
+}
+.bench-link:hover,
+.bench-links a:hover {
+  text-decoration: underline;
+}
+.bench-links {
+  gap: 24px;
+  justify-content: center;
+  padding-top: 16px;
+}
+.bench-links a {
+  color: var(--sub);
+}
+.bench-links a:hover,
+.visit a:hover,
+.visit button[aria-pressed='true'],
+.entry-choice[aria-pressed='true'] {
+  color: var(--bench-accent);
+}
+.bench-shortcuts,
+.bench-recent,
+.bench-chart,
+.bench-log {
+  display: flex;
+  flex-direction: column;
+}
+.workbench .shortcuts {
+  gap: 12px;
+}
+.workbench .shortcuts a {
+  padding: 14px;
+  min-width: 0;
+  min-height: 70px;
+}
+.workbench .shortcut-icon {
+  background: var(--paper);
+  height: 36px;
+  width: 36px;
+  border: 1px solid var(--line);
+}
+.workbench .shortcut-arrow {
+  opacity: 0.65;
+  color: var(--sub);
+}
+.workbench .shortcut-text b {
+  font-size: 14px;
+}
+.bench-empty {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  gap: 9px;
+  min-height: 110px;
+  flex: 1;
+  color: var(--sub);
+  font-size: 13px;
+  text-align: center;
+}
+.bench-empty.bench-link {
+  width: 100%;
+  flex-direction: row;
+  color: var(--bench-accent);
+}
+.bench-empty svg {
+  color: var(--muted-ink);
+}
+.visit + .visit {
+  border-top: 1px solid var(--line);
+}
+.visit a {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  padding: 9px 0;
+  gap: 10px;
+  font-size: 13px;
+}
+.visit a svg {
+  color: var(--muted-ink);
+  flex: none;
+}
+.visit a small {
+  margin-left: auto;
+  max-width: 50%;
+  font-size: 12px;
+  color: var(--sub);
+}
+.visit a span,
+.visit a small,
+.activity-row small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.activity-row small {
+  max-width: 49%;
+  flex: none;
+}
+.visit button,
+.entry-choice button,
+.shortcut-pager button {
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius);
+  color: var(--sub);
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  flex: none;
+}
+.visit button:hover,
+.shortcut-editor button:enabled:hover {
+  background: var(--tint);
+  color: var(--bench-accent);
+}
+.shortcut-editor button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.shortcut-modes {
+  margin-bottom: 10px;
+  gap: 3px;
+}
+.shortcut-modes button[aria-pressed] {
+  padding: 6px 8px;
+  color: var(--sub);
+  font-size: 13px;
+  border-radius: var(--radius);
+}
+.shortcut-modes button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--bench-accent);
+  font-weight: 500;
+}
+.shortcut-modes .bench-link {
+  margin-left: auto;
+  font-size: 12px;
+}
+.shortcut-search {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: 0 10px;
+  color: var(--sub);
+  margin-bottom: 6px;
+}
+.shortcut-search:focus-within {
+  border-color: var(--bench-accent);
+}
+.shortcut-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--ink);
+}
+.entry-choice {
+  width: 100%;
+  text-align: left;
+  min-height: 49px;
+  padding: 4px;
+  gap: 6px;
+  border-radius: var(--radius);
+  color: var(--ink);
+}
+.entry-choice .shortcut-icon {
+  width: 30px;
+  height: 30px;
+}
+.entry-choice .shortcut-text {
+  line-height: 1.35;
+}
+.entry-choice .shortcut-text small {
+  font-size: 11px;
+}
+.entry-choice[aria-pressed='true'] .shortcut-icon {
+  background: var(--tint-strong);
+  color: var(--bench-accent);
+}
+.shortcut-editor > small {
+  display: block;
+  margin-top: 10px;
+}
+.shortcut-pager {
+  margin-top: 6px;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.shortcut-pager span {
+  margin-right: auto;
+}
+@container (max-width:810px) {
+  .bench-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workbench .welcome-banner {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .bench-counts > div {
+    padding: 0;
+    flex: 1;
+  }
+  .bench-counts {
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+  }
+}
+@container (max-width:520px) {
+  .workbench .shortcuts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .workbench .shortcuts a {
+    padding: 8px;
+    min-height: 60px;
+    gap: 6px;
+  }
+  .workbench .shortcut-arrow {
+    display: none;
+  }
+  .workbench .shortcut-icon {
+    width: 26px;
+    height: 26px;
+  }
+  .workbench .shortcut-text b {
+    font-size: 13px;
+  }
+  .workbench .shortcut-text small {
+    font-size: 11px;
+  }
+  .bench-counts dt {
+    font-size: 11px;
+  }
+  .bench-counts dd {
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .bench-counts div:last-child dd {
+    font-size: 13px;
+    line-height: 24px;
+  }
+  .bench-layout {
+    gap: 10px;
+  }
+  .bench-links {
+    gap: 14px;
+  }
+  .bench-links a {
+    font-size: 12px;
+  }
+  .activity-row {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .activity-row small,
+  .activity-main {
+    max-width: 100%;
+  }
+}
+@media (max-height: 580px) {
+  .entry-choice {
+    min-height: 35px;
+    padding-block: 2px;
+  }
+  .entry-choice .shortcut-text small {
+    display: none;
+  }
+}
