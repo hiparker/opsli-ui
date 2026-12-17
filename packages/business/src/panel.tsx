@@ -95,7 +95,7 @@ export function Panel({
       e.key === 'Enter' &&
       e.target instanceof HTMLInputElement &&
       e.target.type !== 'search' &&
-      !e.target.closest('form,[role=combobox],.arco-select,.ant-select,.cm-editor') &&
+      !e.target.closest('form,[role=combobox],.arco-select,.ant-select,.arco-picker,.ant-picker,.cm-editor') &&
       save &&
       !busy
     ) {
