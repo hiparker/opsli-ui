@@ -13,8 +13,8 @@ import {
   Trash2,
   WrapText,
 } from 'lucide-react'
-import { gen, sys, call, BusinessError } from '@opsli/api'
-import { notify } from '@opsli/core'
+import { gen, call, BusinessError } from '@opsli/api'
+import { cache, notify } from '@opsli/core'
 import { list, choices, parseFields, validate, validateAll, type Field, type Row } from '@opsli/shared'
 import { useUI, useTask, Fields, focusInvalid, Pick, State } from './ui'
 import { compareFiles, type Comparison, type Preview } from './generated-files'
@@ -23,9 +23,12 @@ import { BatchGenerator, StructureInspection, PresetBar } from './generation-too
 import { InspectionHistory } from './structure-history'
 import { SyncTables, exportSql, validPlan, type SyncPreview } from './structure-sync'
 import { PlanLibrary } from './generation-plans'
+import { ModuleGuide, MenuConfirmation } from './module-guide'
 import { GenerationPreview } from './generation-preview'
 import type { EditorProps } from './crud'
 import { TableWizard, defaultColumns } from './table-wizard'
+const ModelManager = lazy(() => import('./model-manager'))
+const DesignAssistant = lazy(() => import('./design-assistant'))
 const TemplateEditor = lazy(() => import('./template-editor'))
 
 function compactDir(rawPath: string): string {
@@ -114,6 +117,30 @@ function SyncTable({ row, close, done }: EditorProps) {
 
 export default function Generator(p: EditorProps) {
   const [restored, restore] = useState<Row>()
+  const [moduleRow, openModule] = useState<Row | undefined>(p.name === '模块接入' ? p.row : undefined)
+  const [task, start] = useState('')
+  const [completed, mark] = useState('')
+  if (moduleRow) {
+    if (!task) return <ModuleGuide row={moduleRow} completed={completed} start={start} close={p.close} />
+    const child = { ...p, row: moduleRow, name: task, close: () => start(''), done: () => {
+      mark(task)
+      start('')
+      if (task === '同步') void cache.invalidateQueries({queryKey:['list',p.resource.path]})
+    }}
+    if (task === '同步') return <SyncTable {...child} />
+    if (task === '生成菜单') return <MenuConfirmation {...child} />
+    return <GeneratorEditor {...child} guided />
+  }
+  if (p.name === '生成菜单') return <MenuConfirmation {...p} />
+  if (p.name === '模型管理') return <ModelManager close={p.close} />
+  if (p.name === 'AI 业务设计') {
+    if (!restored) return <DesignAssistant close={p.close} apply={restore} />
+    return <GeneratorEditor {...p} name="新增" restored={restored} saved={(row) => {
+      void cache.invalidateQueries({queryKey:['list',p.resource.path]})
+      mark('新增')
+      openModule(row)
+    }} />
+  }
   if (p.name === '生成方案') {
     if (!restored) return <PlanLibrary close={p.close} load={restore} />
     const { tableType, tables } = restored.config
@@ -135,17 +162,17 @@ export default function Generator(p: EditorProps) {
   return p.name === '同步' ? <SyncTable {...p} /> : <GeneratorEditor {...p} />
 }
 
-function GeneratorEditor(p: EditorProps & { restored?: Row }) {
+function GeneratorEditor(p: EditorProps & { restored?: Row; saved?: (row: Row) => void; guided?: boolean }) {
+  const { edition } = useUI()
   const { row, name, resource: r } = p
   const q = useQuery({
-    queryKey: ['editor', name, r.path, row.id],
+    queryKey: ['editor', name, r.path, row.id, p.guided],
     gcTime: 0,
     queryFn: async () => {
       if (name === '导入表') return { tables: list(await call(gen + 'table/getTables')) }
-      if (name === '生成菜单') return { menus: list(await call(sys + 'menu/findMenuTreePage')) }
       if (name === '生成代码') {
         const [values, templates] = await Promise.all([
-          call(gen + 'logs/getByTableId', 'get', { tableId: row.id }),
+          call<Row>(gen + 'logs/getByTableId', 'get', { tableId: row.id }),
           call(gen + 'template/findPage', 'get', { tableType_EQ: row.tableType, pageSize: 200, pageNo: 1 }),
         ])
         return {
@@ -153,7 +180,9 @@ function GeneratorEditor(p: EditorProps & { restored?: Row }) {
             packageName: 'org.opsli.modulars',
             codeTitle: row.comments,
             codeTitleBrief: row.comments,
+            ...(p.guided && row.tableName === 'biz_customer' ? { moduleName:'crm',subModuleName:'customer' } : {}),
             ...values,
+            ...(p.guided && !values?.templateId ? {templateId:list(templates).find(t=>t.tempName===(edition==='arco'?'ReactArcoDesign':'ReactAntDesign'))?.id} : {}),
             ...p.restored,
             tableId: row.id,
             tableType: row.tableType,
@@ -184,7 +213,7 @@ function GeneratorEditor(p: EditorProps & { restored?: Row }) {
     },
   })
   if (r.path === 'generator/table' && ['编辑', '新增'].includes(name))
-    return <TableWizard {...p} initial={q.data} error={q.error} retry={() => q.refetch()} />
+    return <TableWizard {...p} seed={p.restored} initial={q.data} error={q.error} retry={() => q.refetch()} />
   return <Editor {...p} initial={q.data} error={q.error} retry={() => q.refetch()} />
 }
 
@@ -395,9 +424,6 @@ function Editor({
           fingerprint: review.fingerprint,
           selected: selected.join(','),
         })
-      } else if (name === '生成菜单') {
-        if (!data.menuParentId) throw Error('请选择上级菜单')
-        await call(gen + 'logs/createMenu', 'params', { menuParentId: data.menuParentId, tableId: row.id })
       } else if (!edit) await call(gen + 'template/copy', 'post', data)
       else {
         if (!items.length) throw Error('请添加模板文件')
@@ -553,14 +579,6 @@ function Editor({
             </div>
           )}
         </div>
-      )}
-      {name === '生成菜单' && (
-        <Pick
-          label="上级菜单"
-          items={choices(initial.menus, 'menuName')}
-          value={data.menuParentId}
-          onChange={(menuParentId) => set({ menuParentId })}
-        />
       )}
       {name === '导入表' && (
         <Pick

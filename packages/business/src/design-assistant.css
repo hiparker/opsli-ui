@@ -1,0 +1,149 @@
+.design-assistant {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.design-assistant .wizard-steps {
+  max-width: 460px;
+  margin-bottom: 24px;
+}
+.design-heading,
+.design-examples,
+.design-mode {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.design-heading {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.design-heading strong,
+.design-heading label {
+  font-weight: 500;
+}
+.design-assistant textarea.native {
+  padding: 10px 12px;
+  line-height: 1.7;
+  height: 132px;
+  resize: vertical;
+  min-height: 96px;
+}
+.design-examples {
+  margin: 8px 0 16px;
+}
+.design-mode > div {
+  flex: 1 1 300px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.design-mode {
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  background: var(--surface-subtle);
+}
+.design-mode p,
+.design-hint {
+  margin: 4px 0 0;
+  color: var(--sub);
+  line-height: 1.65;
+  font-size: 13px;
+}
+.design-hint {
+  margin-top: 16px;
+}
+.design-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.design-meta input {
+  display: block;
+  margin-top: 6px;
+}
+.design-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 112px repeat(4, 46px) minmax(0, 1fr) 32px;
+  gap: 8px;
+  align-items: center;
+  padding: 8px;
+}
+.design-titles {
+  background: var(--surface-subtle);
+  font-size: 13px;
+}
+.design-titles span:nth-child(n + 4):nth-child(-n + 7),
+.design-switch {
+  text-align: center;
+}
+.design-row {
+  border-bottom: 1px solid var(--line);
+}
+.design-row:focus-within {
+  background: var(--tint);
+}
+.design-row label > span,
+.design-switch > span {
+  display: none;
+}
+.design-row .native:disabled {
+  background: var(--surface-subtle);
+  color: var(--sub);
+}
+.design-remove {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  color: var(--sub);
+  border-radius: var(--radius);
+}
+.design-remove:hover {
+  color: var(--danger);
+  background: var(--surface-subtle);
+}
+@media (max-width: 900px) {
+  .design-grid,
+  .design-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .design-grid {
+    padding: 10px 0;
+  }
+  .design-titles {
+    display: none;
+  }
+  .design-row label > span,
+  .design-switch > span {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 13px;
+  }
+  .design-switch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px;
+  }
+  .design-switch > span {
+    margin: 0;
+  }
+  .design-dict {
+    grid-area: 2/2;
+  }
+  .design-remove {
+    grid-column: 2;
+    justify-self: end;
+    width: 40px;
+  }
+  .design-meta {
+    margin-bottom: 12px;
+  }
+  .design-assistant .wizard-steps {
+    margin-bottom: 12px;
+  }
+}

@@ -622,6 +622,13 @@ export function Crud({
     })
   const add = (row?: Row) =>
     act('新增', { ...preset, ...(r.tree ? { parentId: row?.id || r.tree, parentCode: row?.orgCode } : {}) })
+  const manageModels = isTable && can('select') && can('model')
+  const createButton = (
+    <Button primary onClick={() => add()}>
+      <Plus size={16} />
+      新增
+    </Button>
+  )
   function commands(row: Row) {
     const items: MenuAction[] = []
     function link(label: string, op?: string, run = () => act(label, row)) {
@@ -645,9 +652,11 @@ export function Crud({
       if (k === 'system/tenant' && allowed(user, 'system_set_tenant_admin')) link('租户用户')
       if (r.detail) link('关联明细', 'select')
       if (isTable) {
+        if (can('create') || can('sync') || (can('createMenu') && allowed(user, 'system_menu_select')))
+          link('模块接入', 'select')
         link('生成代码', 'create')
         link('生成历史', 'create')
-        link('生成菜单', 'createMenu')
+        if (allowed(user, 'system_menu_select')) link('生成菜单', 'createMenu')
         link('结构检测', 'select')
         link('检测历史', 'select')
         link('同步', 'sync')
@@ -925,14 +934,14 @@ export function Crud({
           title={heading ?? r.title}
           advanced={false}
           create={
-            can('insert') &&
-            !r.readonly &&
-            !preset.orgIdGroup && (
-              <Button primary onClick={() => add()}>
-                <Plus size={16} />
-                新增
-              </Button>
-            )
+            !r.readonly && !preset.orgIdGroup &&
+            (isTable && can('select') && (can('insert') || manageModels) ? (
+              <div className="create-actions">
+                {manageModels && <Button onClick={() => act('模型管理')}>模型管理</Button>}
+                {can('insert') && <Button onClick={() => act('AI 业务设计')}>AI 业务设计</Button>}
+                {can('insert') && createButton}
+              </div>
+            ) : can('insert') && createButton)
           }
           query={
             !!fs.length && (

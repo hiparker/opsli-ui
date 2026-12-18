@@ -15,23 +15,40 @@ import {
 } from './wizard-rules'
 import './wizard.css'
 export { defaultColumns }
-type Props = EditorProps & { initial?: Row; error: Error | null; retry: () => void }
-export function TableWizard({ row, resource, name, initial, error, retry, close, done }: Props) {
+type Props = EditorProps & {
+  initial?: Row
+  seed?: Row
+  saved?: (row: Row) => void
+  error: Error | null
+  retry: () => void
+}
+export function TableWizard({
+  row,
+  resource,
+  name,
+  initial,
+  seed,
+  saved,
+  error,
+  retry,
+  close,
+  done,
+}: Props) {
   const { Panel, Steps, Button, Alert, confirm } = useUI()
   const { busy, run } = useTask()
   const wide = useWide()
   const [expanded, expand] = useState(!row.id)
   const [step, go] = useState(0),
     [term, search] = useState(''),
-    [offset, turn] = useState(0)
-  const [draft, set] = useState<Row>(),
+    [offset, turn] = useState(seed ? defaultColumns.length : 0)
+  const [draft, set] = useState<Row | undefined>(seed),
     [invalid, mark] = useState(-1),
     [metaErrors, markMeta] = useState<Record<string, string>>({}),
     [rowIssue, setRowIssue] = useState(''),
     metaBox = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<number>()
   const [dest, setDest] = useState<number>()
-  const data = draft ?? initial?.values
+  const data = initial ? (draft ?? initial.values) : undefined
   const items = list(data?.columnList),
     columns = groups[step],
     isTree = String(data?.tableType) === '1'
@@ -117,8 +134,7 @@ export function TableWizard({ row, resource, name, initial, error, retry, close,
     for (const [i, field] of items.entries()) {
       const effectiveCols = columns.map((col) => control(col, field))
       const issue =
-        validate(effectiveCols, field) ||
-        (step === 0 && names.has(field.fieldName) ? '字段名重复' : '')
+        validate(effectiveCols, field) || (step === 0 && names.has(field.fieldName) ? '字段名重复' : '')
       if (issue) {
         locate(i)
         mark(i)
@@ -130,18 +146,16 @@ export function TableWizard({ row, resource, name, initial, error, retry, close,
     setRowIssue('')
     if (step < steps.length - 1) {
       mark(-1)
-      if (
-        step === 0 &&
-        items.some((field, i) => i > 0 && Number(field.sort) < Number(items[i - 1].sort))
-      ) {
+      if (step === 0 && items.some((field, i) => i > 0 && Number(field.sort) < Number(items[i - 1].sort))) {
         write([...items].sort((a, b) => Number(a.sort) - Number(b.sort)))
       }
       go(step + 1)
       return
     }
     void run(async () => {
-      await call(gen + 'table/' + (row.id ? 'update' : 'insert'), 'post', data)
-      done()
+      const id = await call<string>(gen + 'table/' + (row.id ? 'update' : 'insert'), 'post', data)
+      if (saved && !row.id && typeof id === 'string' && id) saved({ ...data, id })
+      else done()
     })
   }
   return (
@@ -191,7 +205,9 @@ export function TableWizard({ row, resource, name, initial, error, retry, close,
                 errors={metaErrors}
                 row={data}
                 set={(next) => {
-                  markMeta(Object.fromEntries(Object.entries(metaErrors).filter(([k]) => data[k] === next[k])))
+                  markMeta(
+                    Object.fromEntries(Object.entries(metaErrors).filter(([k]) => data[k] === next[k])),
+                  )
                   if (next.tableType !== data.tableType) {
                     set({
                       ...next,

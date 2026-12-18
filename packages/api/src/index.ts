@@ -134,6 +134,7 @@ export async function call<T = Row>(
   method: Method = 'get',
   args: Row = {},
   download?: DownloadProgress,
+  signal?: AbortSignal,
 ): Promise<T> {
   if (!/^\/(api\/v1\/|system\/)[\w/-]+$/.test(url)) throw Error('无效接口地址')
   const { epoch, token } = useSession.getState()
@@ -146,7 +147,7 @@ export async function call<T = Row>(
   if (params) delete params['T-Authorization']
   const res = await axios.request({
     baseURL: base,
-    signal: sessionSignal(),
+    signal: signal ? AbortSignal.any([sessionSignal(), signal]) : sessionSignal(),
     url,
     method: method === 'get' || method === 'file' ? 'get' : 'post',
     headers: token ? { 'T-Authorization': token } : {},

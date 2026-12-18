@@ -228,6 +228,12 @@ footer,
   gap: 12px;
 }
 
+.create-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .heading p {
   margin: 2px 0 0;
   font-size: 13px;
