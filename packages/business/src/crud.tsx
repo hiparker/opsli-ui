@@ -94,6 +94,7 @@ function Edit({ row, resource: r, close, done }: EditorProps) {
     }
     void run(async () => {
       const body = payload(r, data)
+      if (r.ownerField && r.ownerId) body[r.ownerField] = r.ownerId
       if (!maySwitch) delete body.enableSwitchTenant
       if (org && !data.id && data.parentCode) body.orgCode = data.parentCode + '_' + body.orgCode
       try {
@@ -213,6 +214,27 @@ function Dialog(p: EditorProps) {
   const [file, set] = useState<File>()
   const [batchError, failBatch] = useState(false)
   if (name === '详情') return <LogDetails resource={r} row={row} close={close} />
+  if (name === '关联明细' && r.detail)
+    return (
+      <Panel
+        drawer="wide"
+        title={r.detail.title + ' · ' + (row[r.columns?.[0] ?? ''] || title(row))}
+        close={close}
+      >
+        {row.id ? (
+          <Crud
+            key={row.id}
+            resource={{
+              ...r.detail,
+              ownerId: String(row.id),
+              path: r.path + '/details/' + encodeURIComponent(row.id),
+            }}
+          />
+        ) : (
+          <p role="alert">缺少主记录 ID，请刷新后重试</p>
+        )}
+      </Panel>
+    )
   if (name === '明细')
     return (
       <Panel drawer="standard" title="字典明细" close={close}>
@@ -582,8 +604,10 @@ export function Crud({
       if (k === 'system/role') link('菜单授权', 'setMenuPerms')
       if (k === 'system/dict') link('明细', 'setDict')
       if (k === 'system/tenant' && allowed(user, 'system_set_tenant_admin')) link('租户用户')
+      if (r.detail) link('关联明细', 'select')
       if (isTable) {
         link('生成代码', 'create')
+        link('生成历史', 'create')
         link('生成菜单', 'createMenu')
         link('同步', 'sync')
       }
@@ -625,7 +649,10 @@ export function Crud({
             ? 108
             : columnWidth(f),
     title:
-      paged && r.fields.some((c) => c.key === f.key) && !['textarea', 'password'].includes(f.kind || '') ? (
+      paged &&
+      !r.ownerField &&
+      r.fields.some((c) => c.key === f.key) &&
+      !['textarea', 'password'].includes(f.kind || '') ? (
         <Sort
           label={f.label}
           dir={order[f.key + '_ORDER']}

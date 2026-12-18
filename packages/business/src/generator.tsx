@@ -17,6 +17,9 @@ import { gen, sys, call, BusinessError } from '@opsli/api'
 import { notify } from '@opsli/core'
 import { list, choices, parseFields, validate, validateAll, type Field, type Row } from '@opsli/shared'
 import { useUI, useTask, Fields, focusInvalid, Pick, State } from './ui'
+import { compareFiles, type Comparison, type Preview } from './generated-files'
+import { GenerationHistory, RelationFields } from './generation-options'
+import { GenerationPreview } from './generation-preview'
 import type { EditorProps } from './crud'
 import { TableWizard, defaultColumns } from './table-wizard'
 const TemplateEditor = lazy(() => import('./template-editor'))
@@ -102,10 +105,15 @@ function SyncTable({ row, close, done }: EditorProps) {
 }
 
 export default function Generator(p: EditorProps) {
+  const [restored, restore] = useState<Row>()
+  if (p.name === '生成历史') {
+    if (!restored) return <GenerationHistory row={p.row} close={p.close} restore={restore} />
+    return <GeneratorEditor {...p} name="生成代码" restored={restored} />
+  }
   return p.name === '同步' ? <SyncTable {...p} /> : <GeneratorEditor {...p} />
 }
 
-function GeneratorEditor(p: EditorProps) {
+function GeneratorEditor(p: EditorProps & { restored?: Row }) {
   const { row, name, resource: r } = p
   const q = useQuery({
     queryKey: ['editor', name, r.path, row.id],
@@ -124,6 +132,7 @@ function GeneratorEditor(p: EditorProps) {
             codeTitle: row.comments,
             codeTitleBrief: row.comments,
             ...values,
+            ...p.restored,
             tableId: row.id,
             tableType: row.tableType,
           },
@@ -181,7 +190,12 @@ function Editor({
 }: EditorProps & { initial?: Row; error: Error | null; retry: () => void }) {
   const [term, search] = useState(''),
     [full, fullscreen] = useState(false),
-    [review, preview] = useState(false),
+    [review, preview] = useState<Preview>(),
+    [relation, configure] = useState(false),
+    [selected, select] = useState<number[]>([]),
+    [local, setLocal] = useState<Comparison[]>(),
+    directory = useRef<File[]>(),
+    excluded = useRef(new Set<string>()),
     [showProps, toggleProps] = useState(true),
     [wrap, setWrap] = useState(false),
     [copied, setCopied] = useState(false),
@@ -195,6 +209,13 @@ function Editor({
     saveRef = useRef<() => void>(() => {}),
     copyTimer = useRef<number>()
   const data: Row = draft ?? initial?.values ?? {}
+  const linked = useQuery({
+    queryKey: ['relation-fields', data.childTableId],
+    enabled: name === '生成代码' && !!data.childTableId && !relation,
+    queryFn: () => call<Row>(gen + 'table/get', 'get', { id: data.childTableId }),
+    staleTime: 30000,
+  })
+  const childName = linked.data?.tableName || data.childTableId
   const edit = ['编辑', '新增'].includes(name)
   const key = 'detailList',
     items = list(data[key]),
@@ -290,7 +311,30 @@ function Editor({
             },
           ]
         : []
+  const matchDirectory = async (result: Preview, files?: File[]) => {
+    const matches = files && (await compareFiles(result.files, files))
+    directory.current = files
+    setLocal(matches)
+    select(
+      result.files.flatMap(({ path }, i) =>
+        !excluded.current.has(path) && (!matches || matches[i].status === '新增') ? [i] : [],
+      ),
+    )
+    return matches
+  }
   const save = () => {
+    if (relation) {
+      if (
+        !data.childTableId ||
+        !data.foreignKey ||
+        !linked.data?.columnList?.some((c: Row) => c.fieldName === data.foreignKey)
+      ) {
+        notify('请选择子表及其关联字段')
+        return
+      }
+      configure(false)
+      return
+    }
     const error = validate(fields, data)
     if (error) {
       mark(validateAll(fields, data))
@@ -302,14 +346,33 @@ function Editor({
         if (!data.tableNames) throw Error('请选择表')
         await call(gen + 'table/importTables', 'params', { tableNames: data.tableNames })
       } else if (name === '生成代码') {
+        const params = Object.fromEntries(
+          [
+            'id',
+            'version',
+            'tableId',
+            'tableType',
+            'childTableId',
+            'foreignKey',
+            ...fields.map((f) => f.key),
+          ].map((k) => [k, data[k]]),
+        )
         if (!review) {
-          preview(true)
+          const result = await call<Preview>(gen + 'logs/preview', 'params', params)
+          if (!result?.fingerprint || !result.stamp || !Array.isArray(result.files) || !result.files.length)
+            throw Error('未获取到生成文件，请确认后端已升级')
+          await matchDirectory(result, directory.current)
+          set(data)
+          preview(result)
           return
         }
-        const params = Object.fromEntries(
-          ['id', 'version', 'tableId', 'tableType', ...fields.map((f) => f.key)].map((k) => [k, data[k]]),
-        )
-        await call(gen + 'logs/create', 'file', params)
+        if (!selected.length) throw Error('请至少选择一个文件')
+        await call(gen + 'logs/create', 'file', {
+          ...params,
+          stamp: review.stamp,
+          fingerprint: review.fingerprint,
+          selected: selected.join(','),
+        })
       } else if (name === '生成菜单') {
         if (!data.menuParentId) throw Error('请选择上级菜单')
         await call(gen + 'logs/createMenu', 'params', { menuParentId: data.menuParentId, tableId: row.id })
@@ -339,41 +402,89 @@ function Editor({
     <Panel
       title={title}
       drawer={drawer}
-      back={review ? () => preview(false) : undefined}
+      back={
+        review
+          ? () => {
+              excluded.current = new Set(
+                review.files.filter((_, i) => !selected.includes(i)).map((f) => f.path),
+              )
+              preview(undefined)
+            }
+          : undefined
+      }
+      wide={!!review}
       dirty={(edit || name === '生成代码') && data !== initial.values}
       size={size}
       close={close}
       busy={busy}
-      action={edit ? '保存' : name === '生成代码' && !review ? '下一步' : name}
+      action={relation ? '确认关联' : edit ? '保存' : name === '生成代码' && !review ? '下一步' : name}
       save={save}
     >
       {name === '生成代码' && (
         <div className="wizard-steps">
-          <Steps current={review ? 1 : 0} items={['配置生成参数', '确认生成内容']} />
+          <Steps current={review ? 1 : 0} items={['配置生成参数', '预览与下载']} />
         </div>
       )}
-      {review ? (
-        <dl className="generate-review">
-          <div>
-            <dt>数据表</dt>
-            <dd>{row.tableName}</dd>
+      {relation ? (
+        <>
+          <RelationFields row={row} value={data} set={set} />
+          <div className="gen-row">
+            <button
+              type="button"
+              className="query-more"
+              onClick={() => {
+                set({ ...data, childTableId: undefined, foreignKey: undefined })
+                configure(false)
+              }}
+            >
+              改为单表
+            </button>
           </div>
-          <div>
-            <dt>代码模板</dt>
-            <dd>
-              {initial.templates.find((t: Row) => String(t.id) === String(data.templateId))?.tempName ??
-                data.templateId}
-            </dd>
-          </div>
-          {fields
-            .filter((f) => f.key !== 'templateId')
-            .map((f) => (
-              <div key={f.key}>
-                <dt>{f.label}</dt>
-                <dd>{data[f.key] || '—'}</dd>
+        </>
+      ) : review ? (
+        <GenerationPreview
+          preview={review}
+          selected={selected}
+          select={select}
+          busy={busy}
+          local={local}
+          compare={(input, show) =>
+            run(async () => {
+              const result = await matchDirectory(review, input)
+              if (result) show(result)
+            })
+          }
+        >
+          <dl className="generate-review">
+            <div>
+              <dt>数据表</dt>
+              <dd>{row.tableName}</dd>
+            </div>
+            <div>
+              <dt>代码模板</dt>
+              <dd>
+                {initial.templates.find((t: Row) => String(t.id) === String(data.templateId))?.tempName ??
+                  data.templateId}
+              </dd>
+            </div>
+            {data.childTableId && (
+              <div>
+                <dt>关联明细</dt>
+                <dd>
+                  {row.tableName}.id → {childName}.{data.foreignKey}
+                </dd>
               </div>
-            ))}
-        </dl>
+            )}
+            {fields
+              .filter((f) => f.key !== 'templateId')
+              .map((f) => (
+                <div key={f.key}>
+                  <dt>{f.label}</dt>
+                  <dd>{data[f.key] || '—'}</dd>
+                </div>
+              ))}
+          </dl>
+        </GenerationPreview>
       ) : edit ? (
         <div className="tpl-meta-bar" ref={fieldsBox}>
           <Fields
@@ -397,6 +508,18 @@ function Editor({
               set(next)
             }}
           />
+          {name === '生成代码' && (
+            <div className="gen-row">
+              <button className="query-more" type="button" disabled={busy} onClick={() => configure(true)}>
+                {data.childTableId ? '修改关联' : '配置主子表'}
+              </button>
+              <span className="gen-note">
+                {data.childTableId
+                  ? row.tableName + '.id → ' + childName + '.' + data.foreignKey
+                  : '单表生成，可按需关联明细'}
+              </span>
+            </div>
+          )}
         </div>
       )}
       {name === '生成菜单' && (

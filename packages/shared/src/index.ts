@@ -52,6 +52,9 @@ export type Field = {
   hint?: string
 }
 export interface Resource {
+  detail?: Resource
+  ownerField?: string
+  ownerId?: string
   title: string
   path: string
   permission: string

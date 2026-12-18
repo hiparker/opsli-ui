@@ -1,0 +1,254 @@
+.gen-preview {
+  font-size: 13px;
+  min-width: 0;
+}
+.gp-tools,
+.gp-path,
+.gp-caption,
+.gp-files > div,
+.gp-caption > span,
+.gen-preview button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.gen-preview button {
+  font-size: 13px;
+  color: var(--sub);
+  min-height: 32px;
+  padding: 0 6px;
+  border-radius: 5px;
+}
+.gen-preview button:hover {
+  background: var(--tint);
+  color: var(--brand);
+}
+.gp-tools,
+.gp-caption {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.gp-tools {
+  margin: 0 0 12px;
+}
+.gp-switch {
+  display: flex;
+  background: var(--bg);
+  padding: 3px;
+  border-radius: var(--radius);
+}
+.gp-switch button {
+  padding: 0 10px;
+}
+.gp-switch button[aria-pressed='true'] {
+  background: var(--paper);
+  box-shadow: var(--shadow-xs);
+  color: var(--brand);
+  font-weight: 600;
+}
+.gp-grid {
+  display: grid;
+  grid-template-columns: minmax(218px, 29%) minmax(0, 1fr);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.gp-files,
+.gp-view {
+  height: clamp(200px, calc(100dvh - 330px), 424px);
+  min-width: 0;
+}
+.gp-files {
+  overflow: auto;
+  padding: 6px;
+  border-right: 1px solid var(--line);
+}
+.gp-files > div {
+  padding: 1px 6px;
+  gap: 2px;
+  border-radius: 5px;
+}
+.gp-files .chosen {
+  background: var(--tint);
+}
+.gp-files button {
+  flex: 1;
+  min-width: 0;
+  justify-content: space-between;
+  min-height: 36px;
+}
+.gp-files button span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.gp-files small {
+  white-space: nowrap;
+  font-size: 12px;
+}
+.gp-files .chosen button,
+.gp-caption > span:first-child {
+  color: var(--brand);
+  font-weight: 600;
+}
+.gp-view {
+  display: flex;
+  flex-direction: column;
+}
+.gp-path {
+  padding: 5px 8px 5px 14px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--line);
+}
+.gp-path code {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.gp-view pre {
+  flex: 1;
+  overflow: auto;
+  margin: 0;
+  padding: 12px 0;
+  tab-size: 4;
+  font:
+    12.5px/1.72 ui-monospace,
+    Menlo,
+    monospace;
+  color: var(--ink);
+  background: var(--paper);
+  overscroll-behavior: contain;
+}
+.gp-view pre.gp-source {
+  padding-inline: 14px;
+}
+.gp-view pre:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.gp-view pre span {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  padding-right: 12px;
+}
+.gp-view i {
+  display: inline-block;
+  width: 4ch;
+  text-align: right;
+  margin-right: 1ch;
+  font-style: normal;
+  color: var(--sub);
+  user-select: none;
+}
+.gp-add {
+  background: var(--ok-bg);
+}
+.gp-remove {
+  background: var(--danger-bg);
+}
+.gp-caption {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--sub);
+}
+.gp-mobile {
+  display: none;
+}
+@media (max-width: 720px) {
+  .gp-path code span,
+  .gp-files {
+    display: none;
+  }
+  .gp-grid {
+    display: block;
+  }
+  .gp-mobile {
+    display: flex;
+    gap: 8px;
+    padding: 8px;
+    align-items: center;
+    border-bottom: 1px solid var(--line);
+  }
+  .gp-mobile select {
+    min-width: 0;
+    flex: 1;
+    background: var(--paper);
+    color: var(--ink);
+    height: 32px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+  }
+  .gp-mobile label {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+  .gp-tools button {
+    font-size: 12px;
+    padding-inline: 4px;
+  }
+  .gp-view {
+    height: clamp(170px, calc(100dvh - 405px), 400px);
+  }
+}
+.gen-row,
+.gen-history-row,
+.gen-relation label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.gen-history-row {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  gap: 6px;
+}
+.gen-history-row div {
+  flex: 1;
+  min-width: 145px;
+  overflow-wrap: anywhere;
+}
+.gen-history-row small {
+  display: block;
+  font-size: 12px;
+  color: var(--sub);
+  margin-top: 5px;
+}
+.gen-relation {
+  display: grid;
+  gap: 18px;
+  padding: 8px 0 16px;
+}
+.gen-relation p,
+.gen-note {
+  font-size: 13px;
+  color: var(--sub);
+  margin: 0;
+}
+.gen-row .native,
+.gen-relation .native {
+  flex: 1;
+  min-width: 120px;
+  max-width: 100%;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  height: 34px;
+  padding: 0 10px;
+}
+.gen-relation label {
+  justify-content: space-between;
+}
+.gen-relation label .native {
+  flex: 0 1 calc(100% - 110px);
+}
+.gen-row {
+  margin-top: 10px;
+}
+.gen-row .gen-note {
+  overflow-wrap: anywhere;
+}
