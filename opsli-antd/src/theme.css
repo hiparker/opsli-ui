@@ -263,8 +263,8 @@ body.antd.dark {
   font-weight: 500;
 }
 
-.antd .sidebar small {
-  border-top-color: rgba(255, 255, 255, 0.08);
+.antd .sidebar-release > span {
+  color: #cbd5e1;
 }
 
 .antd .board {

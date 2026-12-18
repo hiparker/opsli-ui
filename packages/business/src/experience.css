@@ -1996,9 +1996,6 @@ body .grid-frame .arco-table-td > .arco-table-cell {
   .shell .sidebar {
     width: min(290px, 85vw);
   }
-  .sidebar small {
-    padding: 10px 18px;
-  }
   .sidebar nav:not(:has(.nav-menu-host)) a,
   .sidebar summary {
     min-height: 40px;

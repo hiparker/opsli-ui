@@ -303,14 +303,14 @@ footer,
 }
 
 .art-foot a,
-.sidebar small a {
+.sidebar-release a {
   color: inherit;
   text-decoration: none;
   transition: opacity 0.15s ease;
 }
 
 .art-foot a:hover,
-.sidebar small a:hover {
+.sidebar-release a:hover {
   text-decoration: underline;
   opacity: 1;
 }
@@ -809,12 +809,43 @@ footer,
   font-size: 13.5px;
 }
 
-.sidebar small {
-  padding: 12px 18px;
+.sidebar-release {
+  flex: none;
   color: inherit;
-  opacity: 0.6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 10px 18px;
   font-size: 12px;
-  border-top: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
+  border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.sidebar-release > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.release-version {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  letter-spacing: normal;
+}
+
+.sidebar-release a {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 28px;
+  text-underline-offset: 3px;
 }
 
 .workspace {
@@ -1640,7 +1671,7 @@ footer {
     align-items: center;
     width: 100%;
   }
-  .horizontal .sidebar small {
+  .horizontal .sidebar-release {
     display: none;
   }
   .horizontal .sidebar > nav {

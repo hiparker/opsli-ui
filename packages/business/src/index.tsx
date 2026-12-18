@@ -10,6 +10,7 @@ import {
   type ComponentType,
 } from 'react'
 import { HashRouter, useLocation, useNavigate, Navigate, Link } from 'react-router-dom'
+import { version } from '../../../package.json'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import {
   watchIdentity,
@@ -735,14 +736,17 @@ function Shell({ pages, pref, set }: { pages: Pages; pref: Pref; set: (p: Pref) 
             <Tree nodes={term.trim() ? results : tree} active={pathname} />
           )}
         </nav>
-        <small>
-          OPSLI　/　
+        <small className="sidebar-release">
+          <span>
+            OPSLI <span className="release-version">v{version}</span>
+          </span>
           <a
             href={edition === 'arco' ? 'https://arco.design' : 'https://ant.design/index-cn'}
             target="_blank"
             rel="noopener noreferrer"
           >
             {edition === 'arco' ? 'Arco Design' : 'Ant Design'}
+            <ArrowUpRight size={13} aria-hidden="true" />
           </a>
         </small>
       </aside>
@@ -896,6 +900,7 @@ function Shell({ pages, pref, set }: { pages: Pages; pref: Pref; set: (p: Pref) 
           <span>Copyright</span>
           <Copyright size={13} aria-hidden="true" />
           <span>OPSLI快速开发平台 开源免费版 {new Date().getFullYear()}</span>
+          {wide && (horizontal || folded) && <span className="release-version">v{version}</span>}
         </div>
       </div>
       {dialog === '消息' && <Inbox close={() => show('')} />}

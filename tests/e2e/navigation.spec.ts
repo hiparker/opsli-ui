@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { version } from '../../package.json'
 import { testMenus, testUser } from '../../packages/testing/src'
 
 async function setup(page: Page, edition: string) {
@@ -68,6 +69,25 @@ async function setup(page: Page, edition: string) {
   await page.goto('/#/roles')
   await expect(page.locator('.shell')).toBeVisible()
 }
+test('侧栏显示平台版本与组件库链接，收起后版本移至页脚', async ({ page }, info) => {
+  const arco = info.project.name === 'arco'
+  await setup(page, info.project.name)
+  const release = page.locator('.sidebar-release')
+  const link = release.getByRole('link', { name: arco ? 'Arco Design' : 'Ant Design' })
+  await expect(link).toHaveAttribute('href', arco ? 'https://arco.design' : 'https://ant.design/index-cn')
+  await expect(link).toHaveAttribute('target', '_blank')
+  await expect(link).toHaveCSS('color', await page.locator('.sidebar').evaluate((el) => getComputedStyle(el).color))
+  await expect(release.locator('.release-version')).toHaveText('v' + version)
+  await expect(release).toBeInViewport()
+  await expect(release).not.toContainText('/')
+  const versionBox = await release.locator('.release-version').boundingBox()
+  const linkBox = await link.boundingBox()
+  expect(versionBox!.x + versionBox!.width).toBeLessThan(linkBox!.x)
+  expect(Math.abs(versionBox!.y + versionBox!.height / 2 - linkBox!.y - linkBox!.height / 2)).toBeLessThan(2)
+  await page.getByTitle('切换导航').click()
+  await expect(release).toBeHidden()
+  await expect(page.getByRole('contentinfo')).toContainText('v' + version)
+})
 test('快捷搜索、移动菜单键盘焦点、标签定位和外观', async ({ page }, info) => {
   await setup(page, info.project.name)
   const sidebarSearch = page.getByRole('searchbox', { name: '搜索菜单' })
@@ -90,6 +110,7 @@ test('快捷搜索、移动菜单键盘焦点、标签定位和外观', async ({
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('.shell')).toHaveClass(/horizontal/)
+  await expect(page.getByRole('contentinfo')).toContainText('v' + version)
   const branch = page
     .locator('.sidebar .ant-menu-submenu-title, .sidebar .arco-menu-pop-header, .sidebar .arco-menu-inline-header, .sidebar summary')
     .first()
@@ -125,6 +146,7 @@ test('快捷搜索、移动菜单键盘焦点、标签定位和外观', async ({
   const toggle = page.getByTitle('切换导航')
   await toggle.click()
   await expect(page.getByLabel('收起导航')).toBeFocused()
+  await expect(page.locator('.sidebar-release')).toBeInViewport()
   await page.keyboard.press('Escape')
   await expect(toggle).toBeFocused()
   await expect(page.locator('.sidebar')).toBeHidden()
