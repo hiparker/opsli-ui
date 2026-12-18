@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { compareFiles, lineDiff } from './generated-files'
+import { compareFiles, compareRevisions, lineDiff } from './generated-files'
 
 function local(path: string, content: string, size = content.length) {
   return {
@@ -10,6 +10,32 @@ function local(path: string, content: string, size = content.length) {
   } as File
 }
 const page = { path: '前端/src/page.ts', content: 'a\nb' }
+
+it('仅按完整路径对比历史快照，保留单侧源码、同名文件和空文件', () => {
+  const other = { ...page, path: '前端/other/page.ts' }
+  const empty = { path: '后端/Empty.java', content: '' }
+  const base = [page, other, empty]
+  const target = [
+    { ...page, content: 'a\r\nb' },
+    { ...other, path: '前端/Other/page.ts' },
+    { ...empty, content: 'class Empty {}' },
+  ]
+  const result = compareRevisions(base, target)
+  expect(result.counts).toEqual({ 变更: 1, 仅目标: 1, 仅基准: 1, 相同: 1 })
+  expect(result.files).toEqual([
+    { ...target[2], status: '变更', original: '' },
+    { ...target[1], status: '仅目标' },
+    { ...other, status: '仅基准' },
+    { ...target[0], status: '相同' },
+  ])
+  expect(compareRevisions(target, base).files[0]).toEqual({
+    ...empty,
+    status: '变更',
+    original: 'class Empty {}',
+  })
+  expect(compareRevisions(base, base).counts.相同).toBe(3)
+  expect(base[0]).toBe(page)
+})
 
 it('同名候选优先比较完整路径，忽略换行符差异', async () => {
   const result = await compareFiles(

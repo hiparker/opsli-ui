@@ -107,6 +107,7 @@
   overflow-wrap: anywhere;
 }
 .gp-view pre {
+  position: relative;
   flex: 1;
   overflow: auto;
   margin: 0;
@@ -119,6 +120,17 @@
   color: var(--ink);
   background: var(--paper);
   overscroll-behavior: contain;
+}
+.gp-jump {
+  display: flex;
+  align-items: center;
+  color: var(--sub);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.gp-jump button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .gp-view pre.gp-source {
   padding-inline: 14px;
@@ -251,4 +263,73 @@
 }
 .gen-row .gen-note {
   overflow-wrap: anywhere;
+}
+.gen-baseline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  background: var(--tint);
+  margin-top: 10px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.gen-pinned {
+  color: var(--brand);
+  font-weight: 600;
+  font-size: 13px;
+}
+@media (max-width: 580px) {
+  .gen-revision-actions {
+    gap: 5px;
+    margin-top: 0;
+  }
+  .gen-revision-actions button {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  .gen-history-row div {
+    flex-basis: 100%;
+  }
+}
+.gen-presets,
+.gen-batch-picker {
+  margin: 12px 0 16px;
+}
+.gen-difference {
+  display: grid;
+  grid-template-columns: minmax(70px, 30%) 1fr;
+  gap: 6px 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.gen-difference span {
+  color: var(--sub);
+}
+.gen-difference strong + span {
+  color: var(--brand);
+}
+.gen-batch-error {
+  color: var(--danger);
+}
+
+@media (max-width: 580px) {
+  .gen-presets,
+  .gen-batch-picker {
+    gap: 4px;
+  }
+  .gen-presets button {
+    padding-inline: 4px;
+  }
+  .gen-presets input.native {
+    flex-basis: 100%;
+  }
+  .gen-batch-picker .gen-note {
+    display: none;
+  }
 }

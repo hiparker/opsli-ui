@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { Check, Copy, FolderOpen } from 'lucide-react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Check, ChevronDown, ChevronUp, Copy, FolderOpen } from 'lucide-react'
 import { notify } from '@opsli/core'
-import { lineDiff, type Comparison, type Preview } from './generated-files'
+import { compareRevisions, lineDiff, type Comparison, type Preview, type Source } from './generated-files'
 import './generation-preview.css'
 
 export function GenerationPreview({
@@ -12,6 +12,7 @@ export function GenerationPreview({
   children,
   busy,
   local,
+  baseline,
   compare,
 }: {
   preview: Preview
@@ -21,38 +22,68 @@ export function GenerationPreview({
   children: ReactNode
   busy: boolean
   local?: Comparison[]
+  baseline?: Source[]
   compare?: (files: File[], show: (result: Comparison[]) => void) => void
 }) {
   const [summary, setSummary] = useState(false)
-  const changed = local?.findIndex((item) => item.status === '变更') ?? -1
+  const history = useMemo(
+    () => baseline && compareRevisions(baseline, preview.files),
+    [baseline, preview.files],
+  )
+  const matches = history?.files ?? local
+  const changed = matches?.findIndex((item) => item.status === '变更') ?? -1
   const [pos, choose] = useState(Math.max(0, changed))
   const [diff, showDiff] = useState(changed >= 0)
   const folder = useRef<HTMLInputElement>(null)
-  const files = preview.files
+  const files = history?.files ?? preview.files
   const file = files[pos]
-  const original = local?.[pos]?.original
+  const original = matches?.[pos]?.original
   const lines = useMemo(
     () => (diff && original !== undefined ? lineDiff(original, file.content) : null),
     [diff, original, file],
   )
+  const code = useRef<HTMLPreElement>(null)
+  const [change, setChange] = useState(0)
+  const starts = useMemo(
+    () =>
+      history && lines
+        ? lines.flatMap((line, i) =>
+            line.kind !== 'same' && (!i || lines[i - 1].kind === 'same') ? [i] : [],
+          )
+        : [],
+    [history, lines],
+  )
+  useLayoutEffect(() => {
+    const pane = code.current
+    const first = pane?.children[starts[change]] as HTMLElement | undefined
+    if (pane && first) pane.scrollTop = first.offsetTop - 54
+  }, [starts, change, summary])
   const toggle = (i: number) =>
     select?.(selected.includes(i) ? selected.filter((n) => n !== i) : [...selected, i])
   const changeFile = (i: number) => {
+    setChange(0)
     choose(i)
-    showDiff(local?.[i]?.status === '变更')
+    showDiff(matches?.[i]?.status === '变更')
   }
   return (
     <section className="gen-preview" aria-label="生成文件预览">
       <div className="gp-tools">
         <div className="gp-switch">
           <button type="button" aria-pressed={!summary} onClick={() => setSummary(false)}>
-            代码预览 · {files.length}
+            {history ? '文件对比' : '代码预览'} · {files.length}
           </button>
           <button type="button" aria-pressed={summary} onClick={() => setSummary(true)}>
-            参数核对
+            {history ? '参数对比' : '参数核对'}
           </button>
         </div>
-        {!summary && !readOnly && (
+        {history && !summary && (
+          <span className="gen-note">
+            {Object.entries(history.counts)
+              .map(([label, n]) => label + ' ' + n)
+              .join(' · ')}
+          </span>
+        )}
+        {!summary && !readOnly && compare && (
           <>
             <input
               hidden
@@ -97,7 +128,7 @@ export function GenerationPreview({
                   )}
                   <button type="button" title={path} aria-current={i === pos} onClick={() => changeFile(i)}>
                     <span>{path.split('/').pop()}</span>
-                    <small>{local?.[i]?.status ?? path.split('/')[0]}</small>
+                    <small>{matches?.[i]?.status ?? path.split('/')[0]}</small>
                   </button>
                 </div>
               ))}
@@ -110,7 +141,15 @@ export function GenerationPreview({
               >
                 {files.map(({ path }, i) => (
                   <option key={path} value={i}>
-                    {path.split('/').pop()} · {local?.[i]?.status ?? path.split('/')[0]}
+                    {history
+                      ? [
+                          history.files[i].status,
+                          path.split('/').pop(),
+                          path.slice(0, path.lastIndexOf('/') + 1),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
+                      : [path.split('/').pop(), local?.[i]?.status ?? path.split('/')[0]].join(' · ')}
                   </option>
                 ))}
               </select>
@@ -132,6 +171,29 @@ export function GenerationPreview({
                   <span>{file.path.slice(0, file.path.lastIndexOf('/') + 1)}</span>
                   {file.path.split('/').pop()}
                 </code>
+                {starts.length > 1 && (
+                  <div className="gp-jump">
+                    <button
+                      type="button"
+                      aria-label="上一处差异"
+                      disabled={change === 0}
+                      onClick={() => setChange(change - 1)}
+                    >
+                      <ChevronUp size={15} />
+                    </button>
+                    <span aria-live="polite">
+                      {change + 1}/{starts.length}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="下一处差异"
+                      disabled={change === starts.length - 1}
+                      onClick={() => setChange(change + 1)}
+                    >
+                      <ChevronDown size={15} />
+                    </button>
+                  </div>
+                )}
                 {original !== undefined && (
                   <button type="button" aria-pressed={diff} onClick={() => showDiff(!diff)}>
                     {diff ? '看源码' : '看差异'}
@@ -153,10 +215,11 @@ export function GenerationPreview({
                 </button>
               </div>
               <pre
+                ref={code}
                 key={pos + String(diff)}
                 className={lines ? undefined : 'gp-source'}
                 tabIndex={0}
-                aria-label={lines ? '本地与生成代码差异' : '生成源码'}
+                aria-label={lines ? (history ? '基准与目标代码差异' : '本地与生成代码差异') : '生成源码'}
               >
                 {lines
                   ? lines.map((line, i) => (
@@ -172,6 +235,12 @@ export function GenerationPreview({
               </pre>
             </div>
           </div>
+          {history && (
+            <div className="gp-caption">
+              <span>− 基准 / + 目标</span>
+              <span>只对比当次下载的文件，单侧文件不代表新增或删除</span>
+            </div>
+          )}
           {!readOnly && (
             <div className="gp-caption">
               <span aria-live="polite">
@@ -179,7 +248,11 @@ export function GenerationPreview({
                 已选 {selected.length} / {files.length}
               </span>
               <span>
-                {local ? '默认选新增文件 · − 本地 / + 生成' : '可选上次解压的目录进行对比，源码不上传'}
+                {local
+                  ? '默认选新增文件 · − 本地 / + 生成'
+                  : compare
+                    ? '可选上次解压的目录进行对比，源码不上传'
+                    : '每张表至少选择一个文件'}
               </span>
             </div>
           )}

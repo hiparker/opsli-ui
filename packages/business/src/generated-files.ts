@@ -5,6 +5,28 @@ export type Line = { kind: 'same' | 'add' | 'remove'; text: string; before?: num
 
 const normalize = (s: string) => s.replace(/\r\n?/g, '\n')
 
+type RevisionStatus = '变更' | '仅目标' | '仅基准' | '相同'
+type RevisionFile = Source & { status: RevisionStatus; original?: string }
+
+// 快照只包含实际下载的文件，路径必须完全一致，缺席不代表文件已被删除。
+export function compareRevisions(base: Source[], target: Source[]) {
+  const remaining = new Map(base.map((file) => [file.path, file]))
+  const counts: Record<RevisionStatus, number> = { 变更: 0, 仅目标: 0, 仅基准: 0, 相同: 0 }
+  const files: RevisionFile[] = target.map((file) => {
+    const previous = remaining.get(file.path)
+    if (!previous) return { ...file, status: '仅目标' }
+    remaining.delete(file.path)
+    return normalize(previous.content) === normalize(file.content)
+      ? { ...file, status: '相同' }
+      : { ...file, status: '变更', original: previous.content }
+  })
+  for (const file of remaining.values()) files.push({ ...file, status: '仅基准' })
+  for (const file of files) counts[file.status]++
+  const order = Object.keys(counts)
+  files.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))
+  return { files, counts }
+}
+
 // 仅在浏览器里读取同名候选。重名或超限时保留原文件，绝不自动选中。
 export async function compareFiles(sources: Source[], local: File[]): Promise<Comparison[]> {
   const byName = new Map<string, File[]>()

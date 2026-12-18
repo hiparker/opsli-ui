@@ -130,6 +130,53 @@ export function RelationFields({ row, value, set }: { row: Row; value: Row; set:
 
 type Entry = { id: string; title: string; fileCount: number; createdAt: string }
 type Revision = { options: Row; stamp: string; files: Source[] }
+
+function useRevision(tableId: string, id?: string) {
+  return useQuery({
+    queryKey: ['generation-revision', tableId, id],
+    gcTime: 0,
+    enabled: !!id,
+    queryFn: () => call<Revision>(gen + 'logs/revision', 'get', { tableId, id }),
+  })
+}
+
+const optionLabels = {
+  codeTitle: '代码标题',
+  codeTitleBrief: '标题简介',
+  authorName: '作者',
+  packageName: '包路径',
+  moduleName: '模块',
+  subModuleName: '子模块',
+  tableType: '表类型',
+  templateId: '模板 ID',
+  childTableId: '子表 ID',
+  foreignKey: '关联字段',
+}
+
+function RevisionOptions({ options, base }: { options: Row; base?: Row }) {
+  const fields = Object.entries(optionLabels).filter(
+    ([key]) => !base || (base[key] ?? '') !== (options[key] ?? ''),
+  )
+  if (!fields.length) return <p className="gen-note">两版生成参数相同</p>
+  return (
+    <dl className="generate-review">
+      {fields.map(([key, label]) => (
+        <div key={key}>
+          <dt>{label}</dt>
+          <dd>
+            {base && (
+              <>
+                <del>{base[key] || '—'}</del> →{' '}
+              </>
+            )}
+            {options[key] || '—'}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 export function GenerationHistory({
   row,
   close,
@@ -143,77 +190,93 @@ export function GenerationHistory({
   const { run, busy } = useTask()
   const [cursors, setCursors] = useState<string[]>([])
   const before = cursors.at(-1)
-  const [entry, open] = useState<Entry>()
+  const [pinned, pin] = useState<string>()
+  const [view, open] = useState<{ id: string; base?: string }>()
   const tableId = row.id
   const history = useQuery({
     queryKey: ['generation-history', tableId, before],
     gcTime: 0,
     queryFn: () => call<Entry[]>(gen + 'logs/history', 'get', { tableId, before }),
   })
-  const revision = useQuery({
-    queryKey: ['generation-revision', tableId, entry?.id],
-    gcTime: 0,
-    enabled: !!entry,
-    queryFn: () => call<Revision>(gen + 'logs/revision', 'get', { tableId, id: entry?.id }),
-  })
-  const data = revision.data
+  const revision = useRevision(tableId, view?.id)
+  const baseline = useRevision(tableId, view?.base)
   const entries = history.data ?? []
   const download = (id: string) => run(() => call(gen + 'logs/downloadRevision', 'file', { tableId, id }))
-  if (entry)
+  if (view) {
+    const { id, base } = view
+    const data = revision.data
+    const error = revision.error || baseline.error
     return (
       <Panel
-        title={row.tableName + ' · 版本 #' + entry.id}
+        title={base ? '版本对比 · #' + base + ' → #' + id : row.tableName + ' · 版本 #' + id}
         wide
         size="large"
         close={close}
         busy={busy}
         footer={
-          <div className="gen-row">
-            <Button onClick={() => open(undefined)}>返回历史</Button>
-            <Button busy={busy} onClick={() => download(entry.id)}>
-              下载原版
+          <div className="gen-row gen-revision-actions">
+            <Button disabled={busy} onClick={() => open(undefined)}>
+              返回历史
             </Button>
-            <Button primary disabled={!data || busy} onClick={() => data && restore(data.options)}>
-              载入参数
-            </Button>
+            {base ? (
+              <>
+                <Button onClick={() => open({ id: base, base: id })}>交换版本</Button>
+                <Button primary onClick={() => open({ id })}>
+                  查看目标版本
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button busy={busy} onClick={() => download(id)}>
+                  下载原版
+                </Button>
+                <Button
+                  primary
+                  disabled={!data || !!error || busy}
+                  onClick={() => data && restore(data.options)}
+                >
+                  载入参数
+                </Button>
+              </>
+            )}
           </div>
         }
       >
-        {data ? (
+        {data && (!base || baseline.data) && !error ? (
           <GenerationPreview
-            key={entry.id}
+            key={base + ':' + id}
             preview={{ ...data, fingerprint: '' }}
-            selected={data.files.map((_, i) => i)}
+            baseline={baseline.data?.files}
+            selected={[]}
             readOnly
             busy={busy}
           >
-            <dl className="generate-review">
-              {Object.entries({
-                codeTitle: '代码标题',
-                codeTitleBrief: '标题简介',
-                authorName: '作者',
-                packageName: '包路径',
-                moduleName: '模块',
-                subModuleName: '子模块',
-                templateId: '模板 ID',
-                childTableId: '子表 ID',
-                foreignKey: '关联字段',
-              }).map(([key, label]) => (
-                <div key={key}>
-                  <dt>{label}</dt>
-                  <dd>{data.options[key] || '—'}</dd>
-                </div>
-              ))}
-            </dl>
+            <RevisionOptions options={data.options} base={baseline.data?.options} />
           </GenerationPreview>
         ) : (
-          <State loading={revision.isPending} error={revision.error} retry={() => revision.refetch()} />
+          <State
+            loading={!error}
+            error={error}
+            retry={() => {
+              if (revision.error) void revision.refetch()
+              if (baseline.error) void baseline.refetch()
+            }}
+          />
         )}
       </Panel>
     )
+  }
   return (
     <Panel title={row.tableName + ' · 生成历史'} drawer="standard" close={close}>
       <p className="gen-note">仅显示当前账号在此租户下的生成记录，载入参数后需重新预览</p>
+      {pinned && (
+        <div className="gen-baseline" role="status">
+          <span>基准 #{pinned} · 可跨页选择目标</span>
+          <Button link onClick={() => pin(undefined)}>
+            取消基准
+          </Button>
+        </div>
+      )}
       {history.isPending || history.error ? (
         <State loading={history.isPending} error={history.error} retry={() => history.refetch()} />
       ) : !entries.length ? (
@@ -229,7 +292,18 @@ export function GenerationHistory({
                 {item.createdAt} · {item.fileCount} 个文件
               </small>
             </div>
-            <Button link onClick={() => open(item)}>
+            {pinned === item.id ? (
+              <span className="gen-pinned">当前基准</span>
+            ) : pinned ? (
+              <Button link onClick={() => open({ id: item.id, base: pinned })}>
+                与基准对比
+              </Button>
+            ) : (
+              <Button link onClick={() => pin(item.id)}>
+                设为基准
+              </Button>
+            )}
+            <Button link onClick={() => open({ id: item.id })}>
               查看版本
             </Button>
             <Button link disabled={busy} onClick={() => download(item.id)}>
