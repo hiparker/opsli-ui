@@ -19,6 +19,7 @@ import { list, choices, parseFields, validate, validateAll, type Field, type Row
 import { useUI, useTask, Fields, focusInvalid, Pick, State } from './ui'
 import { compareFiles, type Comparison, type Preview } from './generated-files'
 import { GenerationHistory, RelationFields } from './generation-options'
+import { BatchGenerator, StructureInspection, PresetBar } from './generation-tools'
 import { GenerationPreview } from './generation-preview'
 import type { EditorProps } from './crud'
 import { TableWizard, defaultColumns } from './table-wizard'
@@ -106,6 +107,8 @@ function SyncTable({ row, close, done }: EditorProps) {
 
 export default function Generator(p: EditorProps) {
   const [restored, restore] = useState<Row>()
+  if (p.name === '结构检测') return <StructureInspection {...p} />
+  if (p.name === '批量生成') return <BatchGenerator {...p} />
   if (p.name === '生成历史') {
     if (!restored) return <GenerationHistory row={p.row} close={p.close} restore={restore} />
     return <GeneratorEditor {...p} name="生成代码" restored={restored} />
@@ -499,6 +502,16 @@ function Editor({
         </div>
       ) : (
         <div ref={fieldsBox}>
+          {name === '生成代码' && (
+            <PresetBar
+              value={data}
+              templates={initial.templates}
+              apply={(next) => {
+                mark({})
+                set(next)
+              }}
+            />
+          )}
           <Fields
             fields={fields}
             errors={errors}

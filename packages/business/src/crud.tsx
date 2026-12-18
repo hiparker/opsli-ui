@@ -573,6 +573,14 @@ export function Crud({
         showProgress('')
       }
     })
+  const batchGenerate = () => {
+    const tables = rows.filter((row) => selected.includes(row.id))
+    if (tables.length !== selected.length || tables.length < 2 || tables.length > 10)
+      return notify('请在当前页选择 2 至 10 张表')
+    if (tables.some((table) => table.tableType !== tables[0].tableType))
+      return notify('请选择相同表类型，按类型分批生成')
+    act('批量生成', { tables })
+  }
   const deleteSelected = () =>
     act('批量删除', {
       ids: selected,
@@ -609,6 +617,7 @@ export function Crud({
         link('生成代码', 'create')
         link('生成历史', 'create')
         link('生成菜单', 'createMenu')
+        link('结构检测', 'select')
         link('同步', 'sync')
       }
       if (isTemplate) link('复制', 'copy')
@@ -755,7 +764,9 @@ export function Crud({
         <Value field={f} value={row[f.key]} />
       ),
   }))
-  const bulk = !r.tree && !r.single && !r.readonly && can('delete')
+  const batchDelete = !r.tree && !r.single && !r.readonly && can('delete')
+  const batchCreate = isTable && can('create') && can('select')
+  const bulk = batchDelete || batchCreate
   if (wide) {
     let available = gridWidth - (bulk ? 44 : 0) - (sample.length ? width : 0) - 160
     for (const col of cols) {
@@ -995,7 +1006,10 @@ export function Crud({
                     (can('export') || (k === 'system/op-logs' && can('select')))
                       ? [{ label: '导出', disabled: task.busy, run: exportData }]
                       : []),
-                    ...(bulk
+                    ...(batchCreate
+                      ? [{ label: '批量生成', disabled: selected.length < 2, run: batchGenerate }]
+                      : []),
+                    ...(batchDelete
                       ? [
                           {
                             label: '批量删除',
@@ -1024,6 +1038,11 @@ export function Crud({
               />
               {wide && (
                 <>
+                  {batchCreate && (
+                    <Button disabled={selected.length < 2} onClick={batchGenerate}>
+                      批量生成
+                    </Button>
+                  )}
                   {isTable && can('import') && <Button onClick={() => act('导入表')}>导入数据库表</Button>}
                   {r.excel && !r.list && !preset.orgIdGroup && can('import') && (
                     <Button onClick={() => act('导入')}>
@@ -1040,7 +1059,7 @@ export function Crud({
                         导出
                       </Button>
                     )}
-                  {bulk && (
+                  {batchDelete && (
                     <Button danger disabled={!selected.length} onClick={deleteSelected}>
                       <Trash2 size={14} />
                       批量删除{selected.length ? ' (' + selected.length + ')' : ''}

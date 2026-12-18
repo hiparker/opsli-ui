@@ -56,7 +56,7 @@ export function report(e: unknown) {
     conflict,
   )
 }
-export type Method = 'get' | 'post' | 'params' | 'secure' | 'file'
+export type Method = 'get' | 'post' | 'params' | 'secure' | 'file' | 'postFile'
 export function attachment(header: string) {
   const encoded = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(header)
   const plain = /filename\s*=\s*(?:"([^"]+)"|([^;]+))/i.exec(header)
@@ -135,6 +135,7 @@ export async function call<T = Row>(
   if (!/^\/(api\/v1\/|system\/)[\w/-]+$/.test(url)) throw Error('无效接口地址')
   const { epoch, token } = useSession.getState()
   const body = method === 'secure' ? seal(args, await publicKey()) : args
+  const isFile = method === 'file' || method === 'postFile'
   const query = ['get', 'params', 'file'].includes(method)
   if (epoch !== useSession.getState().epoch) throw new DOMException('会话已切换', 'AbortError')
   const params = query ? clean(args) : undefined
@@ -150,8 +151,8 @@ export async function call<T = Row>(
     paramsSerializer: { indexes: null },
     data: query ? undefined : body,
     onDownloadProgress: download ? ({ loaded, total }) => download(loaded, total) : undefined,
-    responseType: method === 'file' ? 'blob' : 'text',
-    timeout: method === 'file' || body instanceof FormData ? 180000 : 25000,
+    responseType: isFile ? 'blob' : 'text',
+    timeout: isFile || body instanceof FormData ? 180000 : 25000,
     transformResponse: (v) => v,
     validateStatus: () => true,
   })
@@ -163,7 +164,7 @@ export async function call<T = Row>(
       data: null as T,
     })
   }
-  if (method === 'file' && res.status === 200) {
+  if (isFile && res.status === 200) {
     await saveResponse(res.data, res.headers['content-disposition'] || '')
     return undefined as T
   }
