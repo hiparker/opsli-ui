@@ -2149,3 +2149,531 @@ test('隔离库建表、追加可空列、重复同步与拒绝缩短字段', as
   await expect(modal).toContainText('未执行同步')
   await expect(modal.getByRole('button', { name: '确认同步' })).toHaveCount(0)
 })
+
+test('AI 业务设计保留草稿、逐页编辑和校验，确认只带入新增向导', async ({ page }, info) => {
+  const path = '/draft-design'
+  let releaseModel!: () => void
+  const pendingModel = new Promise<void>((resolve) => {
+    releaseModel = resolve
+  })
+  let attempts = 0,
+    checks = 0,
+    readonly = false
+  const calls: string[] = []
+  const fields = ['客户名称', '联系人', '手机号', '所属行业', '跟进状态'].map((label, i) => ({
+    label,
+    name: 'field_' + i,
+    type: 'varchar',
+    inForm: true,
+    inList: true,
+    required: i === 0,
+    query: false,
+    dictionary: '',
+  }))
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  await page.route('**/opsli-boot/**', async (route) => {
+    const req = route.request(),
+      url = new URL(req.url()),
+      action = url.pathname.split('/').pop()!
+    if (url.pathname.includes('/generator/') && req.method() === 'POST') calls.push(action)
+    const data: Record<string, unknown> = {
+      getInfo: {
+        ...testUser,
+        perms: readonly ? ['dev_generator_select'] : ['dev_generator_select', 'dev_generator_insert'],
+      },
+      findMenuTree: [
+        ...testMenus,
+        { path, title: '代码生成器', component: 'views/modules/generator/table/index' },
+      ],
+      findPage: { total: 0, rows: [] },
+      getDictListByCode: [],
+      unread: 0,
+      capabilities: { localModel: true },
+      draft: { tableName: 'biz_customer', comments: '客户管理', fields },
+      getFieldTypes: ['varchar', 'int', 'bigint', 'datetime', 'char'],
+      getJavaFieldTypesBySafety: {},
+    }
+    if (action === 'draft') {
+      attempts++
+      expect(req.postDataJSON().mode).toBe(attempts === 1 ? 'offline' : 'model')
+      if (attempts === 3) {
+        await pendingModel
+        return route.abort().catch(() => undefined)
+      }
+      if (attempts > 1) return route.fulfill({ json: { code: 50181, msg: '本机模型繁忙，请稍后重试' } })
+    }
+    if (action === 'validate') {
+      checks++
+      data.validate = req.postDataJSON()
+      expect(req.postDataJSON().fields[0].label).toBe('客户全称')
+      expect(req.postDataJSON().fields[4].name).toBe('follow_status')
+      if (checks === 1) return route.fulfill({ json: { code: 50181, msg: '生成器已有同名表，请更换表名' } })
+    }
+    await route.fulfill({ json: { code: 0, data: data[action] } })
+  })
+  const main = await view(page, path)
+  const dialog = panel(page)
+  const button = (name: string | RegExp) => dialog.getByRole('button', { name, exact: true })
+  const confirm = () =>
+    page
+      .getByRole('button', { name: /^确\s*认$/ })
+      .last()
+      .click()
+  await main.getByText('AI 业务设计').click()
+  await button('离线生成').click()
+  await expect(dialog.getByRole('alert')).toContainText('请填写')
+  await button('客户管理').click()
+  await button('离线生成').click()
+  await dialog.getByLabel('第 1 行字段描述').fill('客户全称')
+  await dialog.getByLabel('第 5 行字段名', { exact: true }).fill('field_0')
+  await button('确认带入向导').click()
+  await expect(dialog.getByRole('alert')).toContainText('字段名重复')
+  expect(checks).toBe(0)
+  await dialog.getByLabel('第 5 行字段名', { exact: true }).fill('follow_status')
+  await button('上一步').click()
+  await button('本机生成').click()
+  const replaceDialog = page.locator('.arco-modal,.ant-modal').filter({ hasText: '重新生成将替换当前字段草稿' })
+  await replaceDialog.getByRole('button', { name: /^取\s*消$/ }).click()
+  await expect(replaceDialog).toBeHidden()
+  await expect(dialog.getByText('返回已有草稿')).toBeVisible()
+  expect(attempts).toBe(1)
+  await button('本机生成').click()
+  await confirm()
+  await expect(dialog.getByRole('alert')).toContainText('本机模型繁忙')
+  await button('本机生成').click()
+  await confirm()
+  await expect.poll(() => attempts).toBe(3)
+  await button('停止等待').click()
+  try {
+    await expect(dialog.getByRole('alert')).toContainText('已停止等待')
+  } finally {
+    releaseModel()
+  }
+  await button('返回已有草稿').click()
+  await expect(dialog.getByLabel('第 1 行字段描述')).toHaveValue('客户全称')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(dialog.locator('.design-row')).toHaveCount(1)
+  await button('新增字段').click()
+  await dialog.getByLabel('第 6 行字段描述').fill('预算')
+  await dialog.getByLabel('第 6 行类型').selectOption('decimal')
+  await button('第 6 行移除字段').click()
+  await confirm()
+  await expect(dialog.getByLabel('第 5 行字段名', { exact: true })).toHaveValue('follow_status')
+  expect(
+    await dialog.locator('.design-assistant').evaluate((e) => e.scrollWidth - e.clientWidth),
+  ).toBeLessThanOrEqual(1)
+  await button('确认带入向导').click()
+  await expect(dialog.getByRole('alert')).toContainText('同名表')
+  await dialog.getByLabel('表名', { exact: true }).fill('biz_review')
+  await button('确认带入向导').click()
+  await expect(dialog.getByText('新增数据表')).toBeVisible()
+  await expect(dialog.locator('.wizard')).toBeVisible()
+  await expect(dialog.locator('.wizard-row input[value="客户全称"]')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('放弃未保存的修改？')).toBeVisible()
+  await confirm()
+  await expect(dialog).toHaveCount(0)
+  expect(calls).toEqual(['draft', 'draft', 'draft', 'validate', 'validate'])
+  readonly = true
+  await page.reload()
+  await expect(main.getByText('代码生成器').first()).toBeVisible()
+  await expect(main.getByText('AI 业务设计')).toHaveCount(0)
+})
+
+test('租户模型配置冲突保留输入，连接测试和记录按周期分页', async ({ page }, info) => {
+  const path = '/design-settings'
+  let setting = { model: 'alpha', version: 0, enabled: false, dailyLimit: 50, timeoutSeconds: 10 }
+  let saves = 0,
+    probes = 0
+  let permitted = true
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  await page.route('**/opsli-boot/**', async (route) => {
+    const req = route.request(),
+      url = new URL(req.url()),
+      action = url.pathname.split('/').pop()!
+    const data: Record<string, unknown> = {
+      getInfo: {
+        ...testUser,
+        perms: permitted
+          ? ['dev_generator_select', 'dev_generator_model']
+          : ['dev_generator_select', 'dev_generator_insert'],
+      },
+      findMenuTree: [
+        ...testMenus,
+        { path, title: '代码生成器', component: 'views/modules/generator/table/index' },
+      ],
+      findPage: { total: 0, rows: [] },
+      getDictListByCode: [],
+      unread: 0,
+      configuration: { models: ['alpha', 'beta'], configured: true, setting, usedToday: probes },
+    }
+    if (url.pathname.includes('/generator/models/')) {
+      if (action === 'save') {
+        saves++
+        expect(req.postDataJSON()).toEqual({ ...setting, model: 'beta', enabled: true, dailyLimit: 25 })
+        if (saves === 1) {
+          setting = { ...setting, version: 1 }
+          return route.fulfill({ json: { code: 10107, msg: '版本冲突' } })
+        }
+        setting = { ...req.postDataJSON(), version: setting.version + 1 }
+        data.save = true
+      }
+      if (action === 'test') {
+        probes++
+        expect(req.postDataJSON()).toEqual({ version: 2 })
+        if (probes === 1) return route.fulfill({ json: { code: 50181, msg: '本机模型请求超时' } })
+        data.test = { model: 'beta', elapsedMs: 16, tokens: null }
+      }
+      if (action === 'history') {
+        const days = Number(url.searchParams.get('days')),
+          current = Number(url.searchParams.get('page'))
+        expect(url.searchParams.has('tenantId')).toBe(false)
+        const calls = days === 1 ? 2 : 11
+        const rows = Array.from({ length: current === 2 ? 1 : Math.min(calls, 10) }, (_, i) => ({
+          time: '2026-12-18 09:41:12',
+          model: current === 2 ? 'older' : 'beta',
+          operator: '73',
+          purpose: i === 0 ? 'TEST' : 'DESIGN',
+          outcome: i === 0 ? 'TIMEOUT' : 'SUCCESS',
+          elapsedMs: 17,
+          promptTokens: null,
+          completionTokens: null,
+          totalTokens: null,
+        }))
+        data.history = {
+          rows,
+          summary: { calls, success: calls - 1, failed: 1, tests: 1, reported: 0, tokens: null },
+        }
+      }
+    }
+    await route.fulfill({ json: { code: 0, data: data[action] } })
+  })
+  const main = await view(page, path)
+  await expect(main.getByText('AI 业务设计')).toHaveCount(0)
+  await main.getByText('模型管理').click()
+  const dialog = panel(page)
+  const button = (name: string) => dialog.getByRole('button', { name, exact: true })
+  const edit = async () => {
+    await dialog.getByLabel('本机模型', { exact: true }).selectOption('beta')
+    await dialog.getByLabel('允许助手调用').click()
+    await dialog.getByLabel('每日额度（次）').fill('25')
+  }
+  await edit()
+  await expect(button('测试连接')).toBeDisabled()
+  await dialog.getByLabel('超时（秒）').fill('21')
+  await button('保存配置').click()
+  await expect(dialog.getByRole('alert')).toContainText('20 秒')
+  expect(saves).toBe(0)
+  await dialog.getByLabel('超时（秒）').fill('10')
+  await button('保存配置').click()
+  await expect(dialog.getByRole('alert')).toContainText('已保留输入')
+  await expect(dialog.getByLabel('每日额度（次）')).toHaveValue('25')
+  await button('重新加载').click()
+  await page
+    .getByRole('button', { name: /^确\s*认$/ })
+    .last()
+    .click()
+  await expect(dialog.getByLabel('本机模型', { exact: true })).toHaveValue('alpha')
+  await edit()
+  await button('保存配置').click()
+  await expect(dialog.getByText(/配置已保存/)).toBeVisible()
+  await button('测试连接').click()
+  await expect(dialog.getByRole('alert')).toContainText('请求超时')
+  await button('测试连接').click()
+  await expect(dialog.getByText(/连接成功.*未上报/)).toBeVisible()
+  await expect(dialog.getByText('今日已用 2 / 25 次')).toBeVisible()
+  await button('用量与调用记录').click()
+  await expect(dialog.locator('.model-log tbody tr')).toHaveCount(2)
+  await expect(dialog.locator('.model-stats')).toContainText('未上报')
+  await dialog.getByLabel('统计周期').selectOption('7')
+  await expect(dialog.locator('.model-log tbody tr')).toHaveCount(10)
+  await button('下一页').click()
+  await expect(dialog.locator('.model-log')).toContainText('older')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await dialog.getByLabel('统计周期').selectOption('30')
+  await expect(dialog.locator('.model-log tbody tr')).toHaveCount(10)
+  expect(await dialog.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1)
+  await button('模型配置').click()
+  await dialog.getByLabel('每日额度（次）').fill('31')
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('放弃未保存的修改？')).toBeVisible()
+  await page
+    .getByRole('button', { name: /^确\s*认$/ })
+    .last()
+    .click()
+  await expect(dialog).toHaveCount(0)
+  expect(saves).toBe(2)
+  permitted = false
+  await page.reload()
+  await expect(main.getByText('AI 业务设计')).toBeVisible()
+  await expect(main.getByText('模型管理')).toHaveCount(0)
+})
+
+test('客户管理生成页面可增删改查并回导 Excel', async ({ page }, info) => {
+  test.skip(!writes || process.env.OPSLI_CUSTOMER !== 'yes', '仅在显式指定的隔离客户样例库运行')
+  await page.goto('/')
+  await enter(page)
+  const main = await view(page, '/crm/customer')
+  await expect(main.locator('h1')).toHaveText('客户管理')
+  const key = '样例' + Date.now()
+  const dialog = panel(page)
+  const row = main.locator('tbody tr').filter({ hasText: key })
+  await main.getByText('新增', { exact: true }).first().click()
+  await dialog.getByLabel('客户名称', { exact: true }).fill(key)
+  await dialog.getByLabel('联系人', { exact: true }).fill('测试客户')
+  await dialog.getByLabel('所属行业', { exact: true }).fill('制造业')
+  await dialog.getByLabel('跟进状态', { exact: true }).fill('待跟进')
+  await save(page)
+  await main.getByPlaceholder('客户名称').fill(key)
+  await main.getByRole('button', { name: /^查\s*询$/ }).click()
+  await expect(row).toHaveCount(1)
+  await rowAction(page, row, '编辑')
+  await dialog.getByLabel('跟进状态', { exact: true }).fill('已成交')
+  await save(page)
+  await expect(row).toContainText('已成交')
+  if (process.env.OPSLI_SHOTS)
+    await page.screenshot({ path: process.env.OPSLI_SHOTS + '/' + info.project.name + '-customer.png' })
+  const download = page.waitForEvent('download')
+  await main.getByRole('button', { name: /导\s*出/ }).click()
+  const excel = await download
+  expect(excel.suggestedFilename()).toMatch(/\.xlsx?$/i)
+  const remove = async () => {
+    await rowAction(page, row, '删除')
+    await save(page, /确认删除/)
+    await expect(row).toHaveCount(0)
+  }
+  await remove()
+  await main.getByRole('button', { name: /^导\s*入$/ }).click()
+  await dialog.getByLabel('选择 Excel 文件').setInputFiles({
+    name: excel.suggestedFilename(),
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: readFileSync((await excel.path())!),
+  })
+  await save(page, /^导\s*入$/)
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText('制造业')
+  await expect(row).toContainText('已成交')
+  await remove()
+})
+
+test('模块接入沿用新表 ID，字典回退和菜单预览均须主动确认', async ({ page }, info) => {
+  const path = '/module-guide'
+  const id = '2133959842105462786'
+  const writes: string[] = []
+  let log: Record<string, string> | null = null
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  await page.route('**/opsli-boot/**', async (route) => {
+    const req = route.request(),
+      url = new URL(req.url()),
+      action = url.pathname.split('/').pop()!
+    const data: Record<string, unknown> = {
+      getInfo: {
+        ...testUser,
+        perms: [
+          'dev_generator_select',
+          'dev_generator_insert',
+          'dev_generator_create',
+          'dev_generator_createMenu',
+          'system_menu_select',
+        ],
+      },
+      findMenuTree: [
+        ...testMenus,
+        { path, title: '代码生成器', component: 'views/modules/generator/table/index' },
+      ],
+      findPage: { total: 0, rows: [] },
+      getDictListByCode: [],
+      unread: 0,
+      capabilities: { localModel: false },
+      draft: {
+        tableName: 'biz_customer',
+        comments: '客户管理',
+        fields: [
+          {
+            name: 'industry',
+            label: '行业',
+            type: 'varchar',
+            inList: true,
+            inForm: true,
+            query: false,
+            required: false,
+            dictionary: 'industry',
+          },
+        ],
+      },
+      getFieldTypes: ['varchar', 'int', 'bigint', 'datetime', 'char'],
+      getJavaFieldTypesBySafety: {},
+      insert: id,
+      getByTableId: log,
+      findList: [{ id: '10', type: '1', menuName: '测试目录' }],
+      menuPreview: {
+        parent: '测试目录',
+        title: '客户管理',
+        path: '/gentest/customer',
+        fingerprint: 'sample',
+        menu: {
+          url: 'customer',
+          component: 'views/modules/crm/customer/index',
+          buttons: [{ title: '查看', permission: 'crm_customer_select' }],
+        },
+      },
+    }
+    if (action === 'validate') data.validate = req.postDataJSON()
+    if (action === 'insert') {
+      const col = req.postDataJSON().columnList.at(-1)
+      expect(col.showType).toBe('0')
+      expect(col.dictTypeCode || '').toBe('')
+      writes.push(action)
+    }
+    if (action === 'getByTableId' || action === 'menuPreview' || action === 'confirmMenu')
+      expect(url.searchParams.get('tableId')).toBe(id)
+    if (action === 'confirmMenu') {
+      expect(url.searchParams.get('fingerprint')).toBe('sample')
+      expect(url.searchParams.get('menuParentId')).toBe('10')
+      writes.push(action)
+    }
+    await route.fulfill({ json: { code: 0, data: data[action] } })
+  })
+  const main = await view(page, path)
+  await main.getByText('AI 业务设计').click()
+  const dialog = panel(page)
+  const button = (name: string | RegExp) => dialog.getByRole('button', { name, exact: true })
+  for (const name of ['客户管理', '离线生成', '改用文本输入', '确认带入向导', '下一步', '下一步'])
+    await button(name).click()
+  expect(writes).toEqual([])
+  await button(/^保\s*存$/).click()
+  await expect(dialog.getByText('模块接入', { exact: true })).toBeVisible()
+  await expect(button('生成菜单')).toBeDisabled()
+  await expect(button('同步预览')).toHaveCount(0)
+  expect(writes).toEqual(['insert'])
+  log = { moduleName: 'crm', subModuleName: 'customer' }
+  await button('生成代码').click()
+  await expect(dialog.getByLabel('模块名', { exact: true })).toHaveValue('crm')
+  await page.keyboard.press('Escape')
+  await button('生成菜单').click()
+  await dialog.locator('[aria-label="上级菜单"]').first().click()
+  await page.getByText('测试目录', { exact: true }).filter({ visible: true }).last().click()
+  await button('预览菜单').click()
+  await expect(dialog).toContainText('crm_customer_select')
+  await expect(dialog).toContainText('生产环境中不可见')
+  expect(writes).toEqual(['insert'])
+  await button('确认创建').click()
+  await expect(dialog).toContainText('尚未给角色授权')
+  expect(writes).toEqual(['insert', 'confirmMenu'])
+})
+
+test('自定义模型配置加密提交、换址重填密钥，远程生成需显式选择', async ({ page }, info) => {
+  const path = '/custom-model'
+  const host = 'models.example.invalid',
+    endpoint = 'https://' + host
+  const key = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    .publicKey.export({ type: 'spki', format: 'der' })
+    .toString('base64')
+  const secret = 'fixture-' + key.slice(-24)
+  let saved = false
+  const drafts: unknown[] = []
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  await page.route('**/opsli-boot/**', async (route) => {
+    const req = route.request(),
+      action = new URL(req.url()).pathname.split('/').pop()!
+    const data: Record<string, unknown> = {
+      getInfo: {
+        ...testUser,
+        perms: ['dev_generator_select', 'dev_generator_model', 'dev_generator_insert'],
+      },
+      findMenuTree: [
+        ...testMenus,
+        { path, title: '代码生成器', component: 'views/modules/generator/table/index' },
+      ],
+      findPage: { total: 0, rows: [] },
+      getDictListByCode: [],
+      unread: 0,
+      'public-key': key,
+      configuration: {
+        models: [],
+        configured: false,
+        customReady: true,
+        permitted: saved,
+        usedToday: 0,
+        keyConfigured: saved,
+        endpoint: saved ? endpoint : '',
+        setting: {
+          model: saved ? 'alpha' : '',
+          enabled: saved,
+          version: saved ? 1 : 0,
+          dailyLimit: 10,
+          timeoutSeconds: 10,
+        },
+      },
+      capabilities: { remoteModel: saved, localModel: false, model: 'alpha', host, version: 1 },
+      getFieldTypes: ['varchar'],
+      getJavaFieldTypesBySafety: {},
+      custom: true,
+      test: { model: 'alpha', elapsedMs: 12, tokens: 31 },
+    }
+    if (action === 'custom') {
+      const body = req.postDataJSON()
+      expect(body).toEqual({ encryptData: expect.any(String) })
+      expect(Buffer.from(body.encryptData, 'base64').length).toBeGreaterThanOrEqual(256)
+      expect(req.postData()).not.toContain(secret)
+      saved = true
+    }
+    if (action === 'test') expect(req.postDataJSON()).toEqual({ version: 1 })
+    if (action === 'draft') {
+      drafts.push(req.postDataJSON())
+      return route.fulfill({ json: { code: 50181, msg: '请稍后再试' } })
+    }
+    await route.fulfill({ json: { code: 0, data: data[action] } })
+  })
+  const main = await view(page, path)
+  await main.getByText('模型管理').click()
+  const dialog = panel(page)
+  const button = (name: string) => dialog.getByRole('button', { name, exact: true })
+  await button('配置自定义服务').click()
+  const address = dialog.getByLabel('API 地址'),
+    password = dialog.getByLabel('API Key')
+  await address.fill('http://' + host)
+  await dialog.getByLabel('模型名称').fill('alpha')
+  await dialog.getByLabel('允许助手调用').click()
+  await button('保存配置').click()
+  await expect(dialog.getByRole('alert')).toContainText('HTTPS')
+  await address.fill(endpoint)
+  await button('保存配置').click()
+  await expect(dialog.getByRole('alert')).toContainText('API Key')
+  expect(saved).toBe(false)
+  await password.fill(secret)
+  await expect(button('测试连接')).toBeDisabled()
+  await button('保存配置').click()
+  await expect(dialog.getByText(/配置已保存/)).toBeVisible()
+  await expect(password).toHaveValue('')
+  await expect(password).toHaveAttribute('placeholder', /留空保留/)
+  await button('测试连接').click()
+  await expect(dialog.getByText(/连接成功.*Token 31/)).toBeVisible()
+  await address.fill(endpoint + '/other')
+  await button('保存配置').click()
+  await expect(dialog.getByRole('alert')).toContainText('API Key')
+  await address.fill(endpoint)
+  await page.keyboard.press('Escape')
+  await main.getByText('AI 业务设计').click()
+  await expect(dialog.getByText(/远程目标/)).toContainText(host)
+  const description = '我要管理开票记录，帮我设计一张表'
+  await dialog.locator('textarea').fill(description)
+  expect(drafts).toHaveLength(0)
+  await button('离线生成').click()
+  await expect(dialog.getByText('请稍后再试')).toBeVisible()
+  expect(drafts).toEqual([{ mode: 'offline', description }])
+  await button('远程生成').click()
+  await expect.poll(() => drafts[1]).toEqual({ mode: 'remote', description, version: 1 })
+})
