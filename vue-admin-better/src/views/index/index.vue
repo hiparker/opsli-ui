@@ -1646,6 +1646,14 @@
             content: "发布3.1.1",
             timestamp: "2026-12-18",
           },
+          {
+            content: "React 双前端新增批量生成、个人预设、结构检测和历史版本对比，后端修复连续生成后历史列表显示延迟",
+            timestamp: "2026-12-18",
+          },
+          {
+            content: "发布3.1.2",
+            timestamp: "2026-12-18",
+          },
         ];
         data.map((item, index) => {
           if (index === data.length - 1) {
