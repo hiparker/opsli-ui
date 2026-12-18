@@ -686,9 +686,295 @@ test('跨页选表保持顺序，同页生成和批量删除始终独立', async
   await toggle('demo_2')
   await expect(main.getByText('批量检测', { exact: true })).toBeEnabled()
   await expect(main.getByText('批量生成', { exact: true })).toHaveCount(0)
+  await expect(main.getByText('批量同步', { exact: true })).toHaveCount(0)
   await expect(main.getByText('生成方案', { exact: true })).toHaveCount(0)
   await expect(del).toHaveCount(0)
   expect(calls.some((method) => /delete|getByTableId/i.test(method))).toBe(false)
+})
+
+test('生成方案只读检测、异常筛选、完整报告和返回位置', async ({ page }, info) => {
+  const path = '/deve/generator/creater'
+  const tables = ['demo_ok', 'demo_diff', 'demo_missing', 'demo_old'].map((tableName, i) => ({
+    id: String(i + 1),
+    tableName,
+  }))
+  const plans = Array.from({ length: 6 }, (_, i) => ({
+    id: String(i + 1),
+    name: '车辆方案' + (i + 1),
+    version: 1,
+    config: { moduleName: 'car', tableType: '0', tables },
+  }))
+  const actions: string[] = []
+  let round = 0
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  await page.route('**/opsli-boot/**', async (route) => {
+    const request = route.request(),
+      url = new URL(request.url())
+    const action = url.pathname.split('/').pop()!
+    if (url.pathname.includes('/generator/')) actions.push(action)
+    const data: Record<string, unknown> = {
+      getInfo: { ...testUser, perms: [...testUser.perms, 'dev_generator_select', 'dev_generator_create'] },
+      findMenuTree: [
+        ...testMenus,
+        { path, title: '代码生成器', component: 'views/modules/generator/table/index' },
+      ],
+      findPage: url.pathname.includes('/generator/table/')
+        ? { total: 1, rows: [{ ...tables[0], tableType: '0' }] }
+        : { total: 0, rows: [] },
+      inspect: {
+        tableName: tables[0].tableName,
+        exists: true,
+        configuredCount: 1,
+        actualCount: 1,
+        differences: [],
+      },
+      getDictListByCode: [],
+      unread: 0,
+      list: url.pathname.endsWith('/plans/list') ? plans : [],
+    }
+    if (action === 'inspectBatch' && request.postDataJSON().ids.length === 1) {
+      expect(request.postDataJSON()).toEqual({ ids: ['1'], archive: true })
+      data.inspectBatch = [{ id: '1', report: data.inspect, archived: true }]
+    } else if (action === 'inspectBatch') {
+      expect(request.postDataJSON()).toEqual({ ids: ['1', '2', '3', '4'], archive: true })
+      round++
+      data.inspectBatch =
+        round === 3
+          ? []
+          : tables.map(({ id, tableName }) => ({
+              id,
+              report: {
+                tableName: round === 1 && id === '4' ? 'demo_renamed' : tableName,
+                exists: round !== 1 || id !== '3',
+                configuredCount: 9,
+                actualCount: 9,
+                differences:
+                  round === 1 && id === '2'
+                    ? Array.from({ length: 9 }, (_, i) => ({ field: 'field_' + i, reason: '长度不同' }))
+                    : [],
+              },
+            }))
+    }
+    await route.fulfill({ json: { code: 0, data: data[action] } })
+  })
+  const main = await view(page, path)
+  const dialog = panel(page)
+  await rowAction(page, main.locator('tbody tr').filter({ hasText: 'demo_ok' }).first(), '结构检测')
+  await expect(dialog.getByText(/已检测字段一致/)).toBeVisible()
+  await expect(dialog.getByText('仅看异常')).toHaveCount(0)
+  const [single] = await Promise.all([
+    page.waitForEvent('download'),
+    dialog.getByRole('button', { name: '导出报告' }).click(),
+  ])
+  expect(readFileSync(await single.path(), 'utf8')).toContain('## demo_ok · 一致')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await main.getByText('生成方案', { exact: true }).click()
+  const input = dialog.getByPlaceholder('搜索方案、模块或表名')
+  await input.fill('车辆')
+  await dialog.getByText('下一页', { exact: true }).click()
+  const inspect = dialog.getByRole('button', { name: '结构检测', exact: true })
+  await inspect.click()
+  const entries = dialog.locator('.gen-inspected button')
+  await expect(entries).toHaveCount(4)
+  await expect(dialog.getByText('一致 1 · 差异 1 · 缺表 1 · 失败 1')).toBeVisible()
+  const filter = dialog.getByRole('checkbox', { name: '仅看异常' })
+  await filter.check()
+  await expect(entries).toHaveCount(3)
+  await expect(entries.first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.locator('.gen-difference')).toHaveCount(8)
+  const save = dialog.getByRole('button', { name: '导出全部报告', exact: true })
+  const [file] = await Promise.all([page.waitForEvent('download'), save.click()])
+  expect(file.suggestedFilename()).toMatch(/^opsli-inspection-\d+\.md$/)
+  const content = readFileSync(await file.path(), 'utf8')
+  expect(content).toContain('生成方案 · 车辆方案6')
+  expect(content).toContain('demo_ok · 一致')
+  expect(content).toContain('field_8')
+  expect(content).not.toContain('demo_renamed')
+  await dialog.getByText('下一页', { exact: true }).click()
+  await expect(dialog.getByText('field_8')).toBeVisible()
+  await entries.last().click()
+  await expect(dialog.getByRole('alert')).toContainText('表名已变更')
+  await page.setViewportSize({ width: 375, height: 810 })
+  const checkWidth = async () => {
+    await expect
+      .poll(() =>
+        dialog.locator('.drawer-content').evaluate((el) => {
+          const rect = el.getBoundingClientRect()
+          return Math.max(-rect.left, rect.right - window.innerWidth, el.scrollWidth - el.clientWidth)
+        }),
+      )
+      .toBeLessThanOrEqual(1)
+  }
+  await checkWidth()
+  await dialog.getByText('重新检测').click()
+  await expect(dialog.getByText('所有表的已检测字段均一致')).toBeVisible()
+  await filter.uncheck()
+  await expect(entries).toHaveCount(4)
+  await dialog.getByText('重新检测').click()
+  await expect(dialog.getByText('检测结果不完整，请重新检测')).toBeVisible()
+  await expect(save).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(input).toHaveValue('车辆')
+  await expect(dialog.getByText('车辆方案6')).toBeVisible()
+  await expect(inspect).toBeFocused()
+  await checkWidth()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  expect(actions.filter((a) => a !== 'findPage')).toEqual([
+    'inspectBatch',
+    'list',
+    'inspectBatch',
+    'inspectBatch',
+    'inspectBatch',
+  ])
+})
+
+test('检测历史对比和批量同步的拦截、脚本、取消及部分完成', async ({ page }, info) => {
+  const path = '/deve/generator/creater'
+  const rows = ['orders', 'items', 'notes'].map((tableName, i) => ({
+    id: String(i + 1),
+    tableName,
+    tableType: '0',
+  }))
+  let blocked = true,
+    writes = 0,
+    expired = false
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  await page.route('**/opsli-boot/**', async (route) => {
+    const req = route.request()
+    const url = new URL(req.url()),
+      action = url.pathname.split('/').pop()!
+    const id = url.searchParams.get('id')
+    const data: Record<string, unknown> = {
+      getInfo: { ...testUser, perms: [...testUser.perms, 'dev_generator_select', 'dev_generator_sync'] },
+      findMenuTree: [
+        ...testMenus,
+        { path, title: '代码生成器', component: 'views/modules/generator/table/index' },
+      ],
+      findPage: { total: 3, rows },
+      getDictListByCode: [],
+      unread: 0,
+      list: [],
+      inspectionHistory: Array.from({ length: url.searchParams.has('before') ? 1 : 11 }, (_, i) => {
+        const n = url.searchParams.has('before') ? 1 : 11 - i
+        return {
+          id: String(n),
+          tableName: 'orders',
+          createdAt: '检测 ' + n,
+          exists: true,
+          differenceCount: n === 1 ? 1 : 0,
+        }
+      }),
+      inspectionSnapshot: {
+        report: { tableName: 'orders', exists: true, configuredCount: 1, actualCount: 1, differences: [] },
+        fields: [
+          {
+            field: 'note',
+            configured: 'int',
+            actual: id === '1' ? 'bigint' : 'int',
+            reason: id === '1' ? '类型变化' : '',
+          },
+        ],
+      },
+      syncBatchPreview: rows.map(({ id, tableName }, i) =>
+        blocked && i === 1
+          ? { id, error: '不允许删除字段' }
+          : {
+              id,
+              plan: {
+                tableName,
+                operation: ['add', 'create', 'unchanged'][i],
+                fingerprint: 'fp' + id,
+                columns: i === 2 ? [] : ['note int NULL'],
+              },
+            },
+      ),
+      syncScript:
+        'ALTER TABLE `orders` ADD COLUMN `note` int NULL;\nCREATE TABLE `items` (`note` int NULL);\n',
+      syncBatch: rows.map(({ id }, i) => ({
+        id,
+        status: ['success', 'failed', 'skipped'][i],
+        message: ['同步成功', '状态冲突', '未执行'][i],
+      })),
+    }
+    if (action === 'syncBatch' || action === 'syncScript') {
+      expect(req.postDataJSON().tables).toEqual(
+        rows.map(({ id, tableName }) => ({ id, tableName, fingerprint: 'fp' + id })),
+      )
+      if (action === 'syncBatch') writes++
+      if (expired) return route.fulfill({ json: { code: 50103, msg: '预览过期' } })
+    }
+    await route.fulfill({ json: { code: 0, data: data[action] } })
+  })
+  const main = await view(page, path)
+  const dialog = panel(page)
+  await rowAction(page, main.locator('tbody tr').filter({ hasText: 'orders' }).first(), '检测历史')
+  await dialog.getByText('下一页', { exact: true }).click()
+  await expect(dialog.getByText(/当前 · 检测 1 ·/)).toBeVisible()
+  await dialog.getByText('设为对比基准').click()
+  await dialog.getByText('上一页', { exact: true }).click()
+  await expect(dialog.getByText('差异已消除')).toBeVisible()
+  await expect(dialog.getByText('bigint → int')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await main.getByText('跨页选表', { exact: true }).click()
+  for (const row of rows)
+    await main
+      .locator('tbody tr')
+      .filter({ hasText: row.tableName })
+      .first()
+      .locator('.arco-checkbox:visible,.ant-checkbox-wrapper:visible')
+      .first()
+      .click()
+  const tray = main.getByRole('region', { name: '跨页选表' })
+  await tray.getByText('批量同步').click()
+  const sync = dialog.getByRole('button', { name: '确认批量同步' })
+  const download = dialog.getByRole('button', { name: '导出 SQL' })
+  await expect(dialog.getByText('不允许删除字段')).toBeVisible()
+  await expect(sync).toBeDisabled()
+  await expect(download).toBeDisabled()
+  blocked = false
+  await dialog.getByRole('button', { name: '重新预览' }).click()
+  await expect(sync).toBeEnabled()
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expect
+    .poll(() =>
+      dialog
+        .locator('.drawer-content')
+        .evaluate((el) => Math.max(-el.getBoundingClientRect().left, el.scrollWidth - el.clientWidth)),
+    )
+    .toBeLessThanOrEqual(1)
+  const [file] = await Promise.all([page.waitForEvent('download'), download.click()])
+  expect(file.suggestedFilename()).toMatch(/\.sql$/)
+  expect(readFileSync(await file.path(), 'utf8')).toContain('ALTER TABLE')
+  await sync.click()
+  await page
+    .getByRole('button', { name: /^取\s*消$/ })
+    .last()
+    .click()
+  expect(writes).toBe(0)
+  expired = true
+  await download.click()
+  await expect(dialog.getByText(/预览过期/)).toBeVisible()
+  await expect(sync).toBeDisabled()
+  expired = false
+  await dialog.getByRole('button', { name: '重新预览' }).click()
+  await sync.click()
+  await page
+    .getByRole('button', { name: /^确\s*认$/ })
+    .last()
+    .click()
+  await expect(dialog.getByText('成功 1 · 失败 1 · 未执行 1')).toBeVisible()
+  await expect(dialog.getByText('状态冲突')).toBeVisible()
+  await expect(sync).toHaveCount(0)
+  expect(writes).toBe(1)
 })
 
 test('生成器结构检测、个人预设与跨表批量下载', async ({ page }, info) => {
