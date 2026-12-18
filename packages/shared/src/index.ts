@@ -37,6 +37,7 @@ export type Field = {
   required?: boolean
   choices?: Choice[]
   dict?: string
+  autoRadio?: boolean
   max?: number
   min?: number
   maxNum?: number

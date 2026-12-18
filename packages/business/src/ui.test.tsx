@@ -18,7 +18,7 @@ import { highlightParts } from './table-tools'
 import { readTablePref, persist } from './list-preferences'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { cache } from '@opsli/core'
-import { yes } from '@opsli/shared'
+import { yes, filters } from '@opsli/shared'
 afterEach(cleanup)
 it('加载、空数据与失败重试', () => {
   const retry = vi.fn()
@@ -158,4 +158,38 @@ it('表格列显示与密度偏好本地持久化及异常兜底', () => {
   localStorage.setItem(key, JSON.stringify({ hidden: 'invalid', density: '异常值' }))
   expect(readTablePref(key)).toEqual({ hidden: [], density: '标准' })
   localStorage.removeItem(key)
+})
+
+it('短字典用单选，较长选项、多选项和查询条件保留下拉', () => {
+  const kit = { Control: ({ field }: ControlProps) => <span>{field.kind}</span> } as Kit
+  const field = {
+    key: 'status',
+    label: '状态',
+    kind: 'select',
+    filter: 'EQ',
+    autoRadio: true,
+    choices: yes,
+  } as const
+  render(
+    <QueryClientProvider client={cache}>
+      <UI.Provider value={kit}>
+        <Fields
+          fields={[
+            field,
+            { ...field, key: 'long', choices: [...yes, { label: '超过八个字符的长文本', value: '2' }] },
+            {
+              ...field,
+              key: 'many',
+              choices: [...yes, { label: '甲', value: '2' }, { label: '乙', value: '3' }],
+            },
+            ...filters([field]),
+          ]}
+          row={{}}
+          set={vi.fn()}
+        />
+      </UI.Provider>
+    </QueryClientProvider>,
+  )
+  expect(screen.getAllByText('radio')).toHaveLength(1)
+  expect(screen.getAllByText('select')).toHaveLength(3)
 })

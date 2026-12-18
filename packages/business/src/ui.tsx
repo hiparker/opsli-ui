@@ -169,12 +169,16 @@ export function focusInvalid(root?: HTMLElement | null) {
 export function Input(p: ControlProps) {
   const { Control } = useUI(),
     q = useDict(p.field.dict)
+  const choices = p.field.choices || q.data || (p.field.dict ? [] : undefined)
+  const radio =
+    p.field.autoRadio &&
+    choices &&
+    choices.length >= 2 &&
+    choices.length <= 3 &&
+    choices.every((c) => c.label.length <= 8)
   return (
     <>
-      <Control
-        {...p}
-        field={{ ...p.field, choices: p.field.choices || q.data || (p.field.dict ? [] : undefined) }}
-      />
+      <Control {...p} field={{ ...p.field, choices, kind: radio ? 'radio' : p.field.kind }} />
       {q.isError && (
         <button type="button" onClick={() => q.refetch()}>
           重新加载字典
@@ -253,6 +257,7 @@ export function Fields({
       {fields.map((f) => {
         const val = String(row[f.key] ?? '')
         const err = errors[f.key] || localErrors[f.key]
+        const Container = f.autoRadio ? 'div' : 'label'
         const bytes = f.kind === 'textarea' && f.max ? utf8Bytes(val) : 0
         const checks = f.rule === 'password' && val ? passwordChecks(val) : null
         const okCount = checks ? checks.filter((c) => c.ok).length : 0
@@ -260,9 +265,13 @@ export function Fields({
         return (
           <Fragment key={f.key}>
             {f.group && <h3 className="field-heading">{f.group}</h3>}
-            <label
+            <Container
               key={f.key}
-              className={(f.kind === 'textarea' || f.span === 2 ? 'span ' : '') + (err ? 'invalid' : '')}
+              className={
+                (f.autoRadio ? 'auto-choice ' : '') +
+                (f.kind === 'textarea' || f.span === 2 ? 'span ' : '') +
+                (err ? 'invalid' : '')
+              }
               onBlur={(e) => {
                 if (!e.currentTarget.contains(e.relatedTarget as Node | null)) runFieldCheck(f, row)
               }}
@@ -312,7 +321,7 @@ export function Fields({
                 </div>
               )}
               {err ? <small className="danger-text">{err}</small> : f.hint && <small className="field-hint">{f.hint}</small>}
-            </label>
+            </Container>
           </Fragment>
         )
       })}

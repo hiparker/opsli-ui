@@ -15,6 +15,7 @@ import {
   Menu,
   Modal,
   Pagination,
+  Radio,
   Select,
   Spin,
   Steps,
@@ -470,6 +471,24 @@ const kit: Kit = {
     const val = String(value ?? ''),
       hint = f.label,
       disabled = f.readonly
+    if (f.kind === 'radio' && f.choices) {
+      return (
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center' }}>
+          <Radio.Group
+            aria-label={hint}
+            disabled={disabled}
+            value={val || undefined}
+            onChange={onChange}
+            options={f.choices}
+          />
+          {!f.required && val && !disabled && (
+            <Button size="small" type="text" onClick={() => onChange('')}>
+              清空
+            </Button>
+          )}
+        </div>
+      )
+    }
     if (f.choices) {
       const many = f.kind === 'multi'
       return (

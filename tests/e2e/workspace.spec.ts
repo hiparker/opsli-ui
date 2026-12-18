@@ -2198,7 +2198,7 @@ test('AI 业务设计保留草稿、逐页编辑和校验，确认只带入新�
     }
     if (action === 'draft') {
       attempts++
-      expect(req.postDataJSON().mode).toBe(attempts === 1 ? 'offline' : 'model')
+      expect(req.postDataJSON().mode).toBe('model')
       if (attempts === 3) {
         await pendingModel
         return route.abort().catch(() => undefined)
@@ -2223,10 +2223,10 @@ test('AI 业务设计保留草稿、逐页编辑和校验，确认只带入新�
       .last()
       .click()
   await main.getByText('AI 业务设计').click()
-  await button('离线生成').click()
+  await button('生成草稿').click()
   await expect(dialog.getByRole('alert')).toContainText('请填写')
   await button('客户管理').click()
-  await button('离线生成').click()
+  await button('生成草稿').click()
   await dialog.getByLabel('第 1 行字段描述').fill('客户全称')
   await dialog.getByLabel('第 5 行字段名', { exact: true }).fill('field_0')
   await button('确认带入向导').click()
@@ -2234,16 +2234,18 @@ test('AI 业务设计保留草稿、逐页编辑和校验，确认只带入新�
   expect(checks).toBe(0)
   await dialog.getByLabel('第 5 行字段名', { exact: true }).fill('follow_status')
   await button('上一步').click()
-  await button('本机生成').click()
-  const replaceDialog = page.locator('.arco-modal,.ant-modal').filter({ hasText: '重新生成将替换当前字段草稿' })
+  await button('重新生成').click()
+  const replaceDialog = page
+    .locator('.arco-modal,.ant-modal')
+    .filter({ hasText: '重新生成将替换当前字段草稿' })
   await replaceDialog.getByRole('button', { name: /^取\s*消$/ }).click()
   await expect(replaceDialog).toBeHidden()
   await expect(dialog.getByText('返回已有草稿')).toBeVisible()
   expect(attempts).toBe(1)
-  await button('本机生成').click()
+  await button('重新生成').click()
   await confirm()
   await expect(dialog.getByRole('alert')).toContainText('本机模型繁忙')
-  await button('本机生成').click()
+  await button('重新生成').click()
   await confirm()
   await expect.poll(() => attempts).toBe(3)
   await button('停止等待').click()
@@ -2484,6 +2486,7 @@ test('模块接入沿用新表 ID，字典回退和菜单预览均须主动确�
           'dev_generator_create',
           'dev_generator_createMenu',
           'system_menu_select',
+          'system_dict_select',
         ],
       },
       findMenuTree: [
@@ -2492,8 +2495,9 @@ test('模块接入沿用新表 ID，字典回退和菜单预览均须主动确�
       ],
       findPage: { total: 0, rows: [] },
       getDictListByCode: [],
+      matches: [],
       unread: 0,
-      capabilities: { localModel: false },
+      capabilities: { localModel: true },
       draft: {
         tableName: 'biz_customer',
         comments: '客户管理',
@@ -2513,6 +2517,7 @@ test('模块接入沿用新表 ID，字典回退和菜单预览均须主动确�
       getFieldTypes: ['varchar', 'int', 'bigint', 'datetime', 'char'],
       getJavaFieldTypesBySafety: {},
       insert: id,
+      list: [],
       getByTableId: log,
       findList: [{ id: '10', type: '1', menuName: '测试目录' }],
       menuPreview: {
@@ -2547,8 +2552,11 @@ test('模块接入沿用新表 ID，字典回退和菜单预览均须主动确�
   await main.getByText('AI 业务设计').click()
   const dialog = panel(page)
   const button = (name: string | RegExp) => dialog.getByRole('button', { name, exact: true })
-  for (const name of ['客户管理', '离线生成', '改用文本输入', '确认带入向导', '下一步', '下一步'])
-    await button(name).click()
+  for (const name of ['客户管理', '生成草稿', '第 1 行智能字典']) await button(name).click()
+  await expect(dialog).toContainText('请联系有字典新增权限的管理员')
+  await expect(button('新建字典')).toHaveCount(0)
+  await button('返回草稿').click()
+  for (const name of ['改用文本输入', '确认带入向导', '下一步', '下一步']) await button(name).click()
   expect(writes).toEqual([])
   await button(/^保\s*存$/).click()
   await expect(dialog.getByText('模块接入', { exact: true })).toBeVisible()
@@ -2571,7 +2579,7 @@ test('模块接入沿用新表 ID，字典回退和菜单预览均须主动确�
   expect(writes).toEqual(['insert', 'confirmMenu'])
 })
 
-test('自定义模型配置加密提交、换址重填密钥，远程生成需显式选择', async ({ page }, info) => {
+test('自定义模型配置加密提交、换址重填密钥，单一生成入口按租户配置调用', async ({ page }, info) => {
   const path = '/custom-model'
   const host = 'models.example.invalid',
     endpoint = 'https://' + host
@@ -2580,6 +2588,7 @@ test('自定义模型配置加密提交、换址重填密钥，远程生成需�
     .toString('base64')
   const secret = 'fixture-' + key.slice(-24)
   let saved = false
+  let checks = 0
   const drafts: unknown[] = []
   await page.addInitScript(
     (key) => localStorage.setItem(key, 'mock'),
@@ -2622,6 +2631,11 @@ test('自定义模型配置加密提交、换址重填密钥，远程生成需�
       getJavaFieldTypesBySafety: {},
       custom: true,
       test: { model: 'alpha', elapsedMs: 12, tokens: 31 },
+    }
+    if (action === 'capabilities') {
+      checks++
+      if (checks === 1) return route.fulfill({ json: { code: 50181, msg: '配置暂不可用' } })
+      if (checks === 2) data.capabilities = { localModel: false, remoteModel: false }
     }
     if (action === 'custom') {
       const body = req.postDataJSON()
@@ -2667,13 +2681,307 @@ test('自定义模型配置加密提交、换址重填密钥，远程生成需�
   await address.fill(endpoint)
   await page.keyboard.press('Escape')
   await main.getByText('AI 业务设计').click()
-  await expect(dialog.getByText(/远程目标/)).toContainText(host)
+  await expect(dialog).toContainText('读取模型配置失败')
   const description = '我要管理开票记录，帮我设计一张表'
   await dialog.locator('textarea').fill(description)
+  await expect(button('生成草稿')).toHaveCount(0)
+  await button('刷新配置').click()
+  await expect(dialog).toContainText('暂无可用模型')
+  await expect(button('生成草稿')).toHaveCount(0)
+  await button('刷新配置').click()
+  await expect(dialog).toContainText(host)
+  await expect(dialog).toContainText('可能计费')
+  await expect(dialog.getByRole('button', { name: /生成/ })).toHaveCount(1)
+  await expect(dialog).not.toContainText('离线')
+  await expect(dialog.locator('textarea')).toHaveValue(description)
   expect(drafts).toHaveLength(0)
-  await button('离线生成').click()
+  await button('生成草稿').click()
   await expect(dialog.getByText('请稍后再试')).toBeVisible()
-  expect(drafts).toEqual([{ mode: 'offline', description }])
-  await button('远程生成').click()
-  await expect.poll(() => drafts[1]).toEqual({ mode: 'remote', description, version: 1 })
+  expect(drafts).toEqual([{ mode: 'remote', description, version: 1 }])
+  await expect(dialog.locator('textarea')).toHaveValue(description)
+})
+
+test('AI 连续修改按当前草稿预览，选择采纳后可撤销恢复', async ({ page }, info) => {
+  const path = '/design-revision'
+  const invoice = {
+    name: 'invoice_no',
+    label: '票号',
+    type: 'varchar',
+    required: false,
+    inForm: true,
+    inList: true,
+    query: false,
+    dictionary: '',
+  }
+  const notes = { ...invoice, name: 'notes', label: '备注', type: 'text' }
+  const paid = { ...invoice, name: 'paid', label: '已收金额', type: 'decimal' }
+  const draft = { tableName: 'biz_invoice', comments: '发票管理', fields: [invoice, notes] }
+  const manual = { ...invoice, label: '发票号码' }
+  const first = '票号必填，加已收金额，移除备注'
+  const second = '去掉备注'
+  const calls: string[] = []
+  let attempts = 0
+  let release!: () => void
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  await page.route('**/opsli-boot/**', async (route) => {
+    const req = route.request()
+    const action = new URL(req.url()).pathname.split('/').pop()!
+    if (req.method() === 'POST' && req.url().includes('/generator/')) calls.push(action)
+    const data: Record<string, unknown> = {
+      getInfo: { ...testUser, perms: ['dev_generator_select', 'dev_generator_insert'] },
+      findMenuTree: [
+        ...testMenus,
+        { path, title: '代码生成器', component: 'views/modules/generator/table/index' },
+      ],
+      findPage: { total: 0, rows: [] },
+      unread: 0,
+      capabilities: { remoteModel: true, host: 'example.invalid', model: 'mock', version: 3 },
+      draft,
+      getFieldTypes: ['varchar', 'decimal', 'text'],
+      getJavaFieldTypesBySafety: {},
+    }
+    if (action === 'revise') {
+      attempts++
+      const expected = { ...draft, fields: attempts === 1 ? [manual, notes] : [manual, notes, paid] }
+      expect(req.postDataJSON()).toEqual({
+        mode: 'remote',
+        version: 3,
+        instruction: attempts === 1 ? first : second,
+        draft: expected,
+      })
+      if (attempts === 2) return route.fulfill({ json: { code: 50181, msg: '模型服务请求失败' } })
+      if (attempts === 3) {
+        await delayed
+        return route
+          .fulfill({ json: { code: 0, data: { ...draft, fields: [invoice] } } })
+          .catch(() => undefined)
+      }
+      if (attempts === 4) return route.fulfill({ json: { code: 0, data: expected } })
+      data.revise = {
+        ...draft,
+        fields: attempts === 1 ? [{ ...manual, required: true }, paid] : [manual, paid],
+      }
+    }
+    if (action === 'validate') {
+      expect(req.postDataJSON()).toEqual({ ...draft, fields: [manual, paid] })
+      data.validate = req.postDataJSON()
+    }
+    await route.fulfill({ json: { code: 0, data: data[action] } })
+  })
+  const main = await view(page, path)
+  const dialog = panel(page)
+  const button = (name: string | RegExp) => dialog.getByRole('button', { name, exact: true })
+  const field = (i: number) => dialog.getByLabel('第 ' + i + ' 行字段描述')
+  await main.getByText('AI 业务设计').click()
+  await button('发票管理').click()
+  await button('生成草稿').click()
+  await expect(button('第 1 行智能字典')).toHaveCount(0)
+  await field(1).fill('临时标题')
+  await button(/撤\s*销/).click()
+  await expect(field(1)).toHaveValue(invoice.label)
+  await field(1).fill(manual.label)
+  await expect(button(/恢\s*复/)).toBeDisabled()
+  await button('让 AI 修改').click()
+  await expect(dialog).toContainText('字段配置和本次修改要求')
+  await dialog.getByLabel('修改要求').fill(first)
+  expect(calls).toEqual(['draft'])
+  await button('预览修改').click()
+  await expect(dialog).toContainText('必填 否 → 是')
+  await expect(dialog.getByLabel('删除 备注')).not.toBeChecked()
+  await dialog.getByLabel('修改 发票号码').uncheck()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await button('下一页变更').click()
+  await expect(dialog.getByLabel('新增 已收金额')).toBeChecked()
+  expect(
+    await dialog.locator('.design-assistant').evaluate((e) => e.scrollWidth - e.clientWidth),
+  ).toBeLessThanOrEqual(1)
+  await button('采纳所选').click()
+  await expect(field(3)).toHaveValue('已收金额')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await button(/撤\s*销/).click()
+  await expect(field(3)).toHaveCount(0)
+  await expect(field(1)).toHaveValue(manual.label)
+  await button(/恢\s*复/).click()
+  await expect(field(3)).toHaveValue('已收金额')
+  await button('让 AI 修改').click()
+  await dialog.getByText('查看最近的需求').click()
+  await expect(dialog.getByText(first)).toBeVisible()
+  await dialog.getByLabel('修改要求').fill(second)
+  await button('预览修改').click()
+  await expect(dialog.getByRole('alert')).toContainText('模型服务请求失败')
+  await expect(dialog.getByLabel('修改要求')).toHaveValue(second)
+  await button('预览修改').click()
+  await expect.poll(() => attempts).toBe(3)
+  try {
+    await button('停止等待').click()
+    await expect(dialog.getByRole('alert')).toContainText('已停止等待')
+  } finally {
+    release()
+  }
+  await expect(dialog.getByLabel('修改要求')).toHaveValue(second)
+  await button('预览修改').click()
+  await expect(dialog.getByRole('alert')).toContainText('没有字段变化')
+  await button('预览修改').click()
+  await button('采纳所选').click()
+  await expect(dialog.getByRole('alert')).toContainText('请勾选')
+  await button('放弃建议').click()
+  await expect(field(2)).toHaveValue('备注')
+  await button('让 AI 修改').click()
+  await button('预览修改').click()
+  await dialog.getByLabel('删除 备注').check()
+  await button('采纳所选').click()
+  await expect(dialog).toContainText('确认从草稿移除')
+  await button(/^确\s*认$/).click()
+  await expect(field(2)).toHaveValue('已收金额')
+  await button('确认带入向导').click()
+  await expect(dialog.getByText('新增数据表')).toBeVisible()
+  expect(calls).toEqual(['draft', ...Array(6).fill('revise'), 'validate'])
+})
+
+test('智能字典复用、校验、取消、新建及撤销恢复只生成一次', async ({ page }, info) => {
+  const path = '/design-dictionary'
+  const paid = {
+    name: 'is_paid',
+    label: '是否回款',
+    type: 'varchar',
+    required: false,
+    inForm: true,
+    inList: true,
+    query: true,
+    dictionary: '',
+  }
+  const options = [
+    { label: '待出票', value: 'pending' },
+    { label: '已出票', value: 'issued' },
+  ]
+  const status = {
+    ...paid,
+    name: 'invoice_status',
+    label: '开票状态',
+    dictionary: 'invoice_status',
+    options,
+  }
+  const draft = { tableName: 'biz_invoice', comments: '发票管理', fields: [paid, status] }
+  const created = { code: 'tdict_invoice_status', name: '开票状态', shared: false, rank: 0 }
+  const calls: string[] = []
+  const writes: unknown[] = []
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  await page.route('**/opsli-boot/**', async (route) => {
+    const req = route.request(),
+      url = new URL(req.url()),
+      action = url.pathname.split('/').pop()!
+    if (req.method() === 'POST' && url.pathname.includes('/generator/')) calls.push(action)
+    const code = url.searchParams.get('typeCode')
+    const data: Record<string, unknown> = {
+      getInfo: {
+        ...testUser,
+        perms: ['dev_generator_select', 'dev_generator_insert', 'system_dict_select', 'system_dict_insert'],
+      },
+      findMenuTree: [
+        ...testMenus,
+        { path, title: '代码生成器', component: 'views/modules/generator/table/index' },
+      ],
+      findPage: { total: 0, rows: [] },
+      unread: 0,
+      capabilities: { remoteModel: true, host: 'example.invalid', model: 'mock', version: 3 },
+      draft,
+      getFieldTypes: ['varchar'],
+      getJavaFieldTypesBySafety: {},
+      matches:
+        url.searchParams.get('code') === 'is_paid' && !url.searchParams.get('search')
+          ? [{ code: 'no_yes', name: '否是', shared: true, rank: 2 }]
+          : [],
+      getDictListByCode:
+        code === 'no_yes'
+          ? [
+              { dictName: '否', dictValue: '0' },
+              { dictName: '是', dictValue: '1' },
+            ]
+          : code === created.code && writes.length
+            ? [
+                { dictName: '待开票', dictValue: 'pending' },
+                { dictName: '已出票', dictValue: 'issued' },
+              ]
+            : [],
+      create: created,
+    }
+    if (action === 'create') writes.push(req.postDataJSON())
+    if (action === 'validate') {
+      data.validate = req.postDataJSON()
+      expect(req.postDataJSON().fields.map((f: { dictionary: string }) => f.dictionary)).toEqual([
+        'no_yes',
+        created.code,
+      ])
+    }
+    await route.fulfill({ json: { code: 0, data: data[action] } })
+  })
+  const main = await view(page, path)
+  const dialog = panel(page)
+  const button = (name: string | RegExp) => dialog.getByRole('button', { name, exact: true })
+  const code = (i: number) => dialog.getByLabel('第 ' + i + ' 行字典编号建议')
+  await main.getByText('AI 业务设计').click()
+  await button('发票管理').click()
+  await button('生成草稿').click()
+  await button('第 1 行智能字典').click()
+  await expect(dialog.getByText('否', { exact: true })).toBeVisible()
+  await dialog.getByLabel('搜索字典').fill('不存在')
+  await dialog.getByLabel('搜索字典').press('Enter')
+  await expect(dialog).toContainText('没有匹配项')
+  await dialog.getByLabel('搜索字典').fill('')
+  await dialog.getByLabel('搜索字典').press('Enter')
+  await button('关联所选').click()
+  await expect(code(1)).toHaveValue('no_yes')
+  await button('第 2 行智能字典').click()
+  await button('新建字典').click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const first = dialog.getByLabel('选项 1 名称')
+  await expect(first).toHaveValue('待出票')
+  await expect(dialog).toContainText('模型建议')
+  await expect
+    .poll(() =>
+      first.evaluate((input) => {
+        const remove = input.parentElement!.querySelector('button')!
+        return Math.abs(input.getBoundingClientRect().top - remove.getBoundingClientRect().top)
+      }),
+    )
+    .toBeLessThanOrEqual(2)
+  await first.fill('已出票')
+  await button('创建并关联').click()
+  await expect(dialog).toContainText('名称或值重复')
+  expect(
+    await dialog.locator('.design-assistant').evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1)
+  await first.fill('待开票')
+  await button('创建并关联').click()
+  await page
+    .getByRole('button', { name: /^取\s*消$/ })
+    .last()
+    .click()
+  expect(writes).toHaveLength(0)
+  await expect(first).toHaveValue('待开票')
+  await button('创建并关联').click()
+  await page
+    .getByRole('button', { name: /^确\s*认$/ })
+    .last()
+    .click()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(code(2)).toHaveValue(created.code)
+  expect(writes).toEqual([
+    { code: 'invoice_status', name: '开票状态', options: [{ ...options[0], label: '待开票' }, options[1]] },
+  ])
+  await button(/撤\s*销/).click()
+  await expect(code(2)).toHaveValue('invoice_status')
+  await button(/恢\s*复/).click()
+  await expect(code(2)).toHaveValue(created.code)
+  await button('确认带入向导').click()
+  await expect.poll(() => calls).toEqual(['draft', 'create', 'validate'])
 })
