@@ -76,3 +76,34 @@ test("旧版不接受错表或缺少校验值的预览", async () => {
     assert.equal(ctx.confirm, undefined);
   }
 });
+
+test("常用字段使用 deleted 作为逻辑删除标识，已有同名字段时拒绝重复添加", () => {
+  const step = parseComponent(
+    read("views/modules/generator/table/components/edit/step/TableDataStep.vue")
+  );
+  const editor = load(step.script.content, {}).default;
+  const errors = [];
+  const form = {
+    ...editor.data(),
+    ...editor.methods,
+    $message: { error: (message) => errors.push(message) },
+  };
+  const field = form.BuiltInFields.find((f) => f.fieldComments === "删除");
+  assert.equal(field.fieldName, "deleted");
+  form.BuiltInFieldsSelect = [field.fieldName];
+  form.changeBuiltInFieldsSelect();
+  form.AddDefaultFields();
+  assert.equal(form.tableFormCurr[0].fieldName, "deleted");
+  assert.equal(form.BuiltInFieldsSelect.length, 0);
+  form.AddDefaultFields();
+  assert.equal(form.tableFormCurr.length, 1);
+
+  // 即使确认前没有触发复选框的 change 事件，也要过滤已存在的列。
+  form.BuiltInFieldsSelect = ["deleted", "version"];
+  form.AddDefaultFields();
+  assert.deepEqual(errors, ["已存在字段：deleted"]);
+  assert.deepEqual(Array.from(form.tableFormCurr, (f) => f.fieldName), [
+    "deleted",
+    "version",
+  ]);
+});

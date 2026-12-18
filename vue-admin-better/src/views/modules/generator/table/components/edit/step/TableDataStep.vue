@@ -291,7 +291,7 @@
       <div>
         <template v-for="item in BuiltInFields">
           <el-checkbox v-model="BuiltInFieldsSelect" :label="item.fieldName" border style="margin: 5px"
-                       @change="changeBuiltInFieldsSelect"></el-checkbox>
+                       @change="$nextTick(changeBuiltInFieldsSelect)"></el-checkbox>
 
         </template>
       </div>
@@ -520,7 +520,7 @@ export default {
             "disabled": false
           },
           {
-            "fieldName": "delected",
+            "fieldName": "deleted",
             "sort": 8,
             "izPk": 0,
             "izNotNull": 1,
@@ -675,13 +675,13 @@ export default {
       return A;
     },
     //添加默认字段
-    AddDefaultFields(params) {
-
-      console.log(this.BuiltInFieldsSelect)
+    AddDefaultFields() {
+      this.changeBuiltInFieldsSelect()
       for (const param of this.BuiltInFieldsSelect) {
         this.AddDefaultFields2(param)
       }
 
+      this.BuiltInFieldsSelect = []
       this.dialogVisible = false
     },
     //方法2
