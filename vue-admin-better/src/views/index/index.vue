@@ -1662,6 +1662,14 @@
             content: "发布3.1.3",
             timestamp: "2026-12-18",
           },
+          {
+            content: "React 双前端支持生成方案结构检测、异常筛选、报告导出、检测历史对比、SQL 导出和批量同步预览",
+            timestamp: "2026-12-18",
+          },
+          {
+            content: "发布3.1.4",
+            timestamp: "2026-12-18",
+          },
         ];
         data.map((item, index) => {
           if (index === data.length - 1) {
