@@ -1654,6 +1654,14 @@
             content: "发布3.1.2",
             timestamp: "2026-12-18",
           },
+          {
+            content: "React 双前端支持跨页选表、生成方案管理、批量结构检测和增量生成，Vue 2 修正常用字段 deleted 并防止重复添加",
+            timestamp: "2026-12-18",
+          },
+          {
+            content: "发布3.1.3",
+            timestamp: "2026-12-18",
+          },
         ];
         data.map((item, index) => {
           if (index === data.length - 1) {
