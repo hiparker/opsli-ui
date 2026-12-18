@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { compareFiles, compareRevisions, lineDiff } from './generated-files'
+import { compareFiles, compareRevisions, incremental, lineDiff } from './generated-files'
 
 function local(path: string, content: string, size = content.length) {
   return {
@@ -70,4 +70,18 @@ it('大范围改写时保留所有增删行', () => {
   expect(lines.filter((line) => line.kind === 'remove')).toHaveLength(1000)
   expect(lines.filter((line) => line.kind === 'add')).toHaveLength(1000)
   expect(lines.at(-1)?.kind).toBe('same')
+})
+
+it('增量选择保留文件原序号，缺失、不完整或未知的状态不能代替全量清单', () => {
+  const preview = { stamp: '', fingerprint: '', files: [page, page, page] }
+  expect(incremental({ ...preview, changes: ['CHANGED', 'SAME', 'NEW'] })).toEqual({
+    indices: [0, 2],
+    added: 1,
+    changed: 1,
+    status: ['变更', '相同', '新增'],
+  })
+  expect(incremental({ ...preview, changes: ['SAME', 'SAME', 'SAME'] })?.indices).toEqual([])
+  expect(incremental(preview)).toBeUndefined()
+  expect(incremental({ ...preview, changes: ['NEW'] })).toBeUndefined()
+  expect(incremental({ ...preview, changes: ['NEW', 'SAME', '?'] })).toBeUndefined()
 })
