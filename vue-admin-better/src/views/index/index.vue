@@ -1678,6 +1678,14 @@
             content: "发布3.2.0",
             timestamp: "2026-12-19",
           },
+          {
+            content: "React 双前端支持 AI 单表草稿连续修改、字段差异对比、撤销恢复、智能字典和表单校验建议",
+            timestamp: "2026-12-19",
+          },
+          {
+            content: "发布3.2.1",
+            timestamp: "2026-12-19",
+          },
         ];
         data.map((item, index) => {
           if (index === data.length - 1) {
