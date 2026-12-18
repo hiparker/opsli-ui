@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { generateKeyPairSync } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { paths, testUser, testMenus } from '../../packages/testing/src'
 const fixture = process.env.OPSLI_E2E_FIXTURE
 async function enter(page: Page) {
@@ -285,6 +285,69 @@ test('生成的汽车页面增删改查和下载', async ({ page }) => {
   await panel(page).getByPlaceholder('汽车品牌').fill('QA2')
   await save(page)
   await expect(row).toContainText('QA2')
+  if (process.env.OPSLI_RELATION) {
+    await rowAction(page, row, '关联明细')
+    const drawer = page.locator('.opsli-drawer:visible')
+    const modal = page.locator('.arco-modal:visible,.ant-modal:visible').last()
+    for (const task of ['更换机油', '检查轮胎']) {
+      await drawer.getByText('新增', { exact: true }).click()
+      await modal.getByPlaceholder('保养项目').fill(task)
+      await expect(modal.getByText('车辆编号')).toHaveCount(0)
+      await modal.getByRole('button', { name: /保\s*存/ }).click()
+      await expect(drawer.getByText(task, { exact: true })).toBeVisible()
+    }
+    const first = drawer.locator('tbody tr').filter({ hasText: '更换机油' }).first()
+    await rowAction(page, first, '编辑')
+    await modal.getByPlaceholder('保养项目').fill('更换机油滤芯')
+    const refresh = page.waitForResponse(
+      (r) => r.url().includes('/details/') && r.url().includes('/findPage'),
+    )
+    await modal.getByRole('button', { name: /保\s*存/ }).click()
+    await expect(drawer.getByText('更换机油滤芯', { exact: true })).toBeVisible()
+    const response = await refresh
+    const records = (await response.json()).data.rows
+    expect(records).toHaveLength(2)
+    const headers = { 'T-Authorization': (await response.request().headerValue('t-authorization'))! }
+    const base = new URL(response.url())
+    const parents = new URL('../../findPage?pageNo=1&pageSize=100', base)
+    const other = (await (await page.request.get(parents.href, { headers })).json()).data.rows.find(
+      (r: { id: string }) => String(r.id) !== String(records[0].carId),
+    )
+    expect(other).toBeTruthy()
+    const remove = new URL('../' + other.id + '/del', base)
+    remove.searchParams.set('id', records[0].id)
+    expect((await (await page.request.post(remove.href, { headers })).json()).code).toBe(50150)
+    const update = new URL('../' + other.id + '/update', base)
+    expect(
+      (
+        await (
+          await page.request.post(update.href, { headers, data: { ...records[0], workName: '跨主表' } })
+        ).json()
+      ).code,
+    ).toBe(50150)
+    await expect(modal).toHaveCount(0)
+    if (process.env.OPSLI_SHOTS)
+      await page.screenshot({
+        path: process.env.OPSLI_SHOTS + '/' + test.info().project.name + '-details.png',
+      })
+    await page.keyboard.press('Escape')
+    await expect(drawer).toHaveCount(0)
+    await rowAction(page, row, '删除')
+    await modal.getByRole('button', { name: /确认删除/ }).click()
+    await expect(page.getByText('请先删除关联明细', { exact: false }).first()).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(modal).toHaveCount(0)
+    await rowAction(page, row, '关联明细')
+    for (const task of ['更换机油滤芯', '检查轮胎']) {
+      const item = drawer.locator('tbody tr').filter({ hasText: task }).first()
+      await rowAction(page, item, '删除')
+      await modal.getByRole('button', { name: /确认删除/ }).click()
+      await expect(item).toHaveCount(0)
+      await expect(modal).toHaveCount(0)
+    }
+    await page.keyboard.press('Escape')
+    await expect(drawer).toHaveCount(0)
+  }
   const downloaded = page.waitForEvent('download', { timeout: 12000 })
   await main.getByRole('button', { name: /导\s*出/ }).click()
   expect((await downloaded).suggestedFilename()).toMatch(/\.xlsx?$/i)
@@ -388,8 +451,7 @@ test('日常维护弹窗和开发示例', async ({ page }) => {
     .click()
   await expect(page.getByText('欢迎登录')).toBeVisible()
 })
-test('生成器下载对应版本的代码包', async ({ page }, info) => {
-  test.skip(!writes || !process.env.OPSLI_GENERATED, '需要 test_car 和 React 模板')
+async function carGenerator(page: Page, project: string) {
   await page.goto('/')
   await enter(page)
   const main = await view(page, '/deve/generator/creater')
@@ -412,18 +474,123 @@ test('生成器下载对应版本的代码包', async ({ page }, info) => {
   }))
     await dialog.getByPlaceholder(label, { exact: true }).fill(value)
   await dialog.locator('.ant-select,.arco-select').first().click()
-  const label = info.project.name === 'arco' ? 'ReactArcoDesign' : 'ReactAntDesign'
+  const label = project === 'arco' ? 'ReactArcoDesign' : 'ReactAntDesign'
   await page
     .locator('.ant-select-item-option:visible,.arco-select-option:visible')
     .filter({ hasText: label })
     .first()
     .click()
+  return { row, dialog, label }
+}
+
+test('主子表生成与历史回溯', async ({ page }, info) => {
+  test.skip(!writes || !process.env.OPSLI_RELATION, '需要隔离库 test_maintenance')
+  const { row, dialog } = await carGenerator(page, info.project.name)
+  await dialog.getByText('配置主子表').click()
+  await dialog.getByPlaceholder('搜索已导入的子表').fill('test_maintenance')
+  const child = dialog.getByLabel('子表', { exact: true })
+  await expect(child.locator('option').filter({ hasText: 'test_maintenance' })).toHaveCount(1)
+  await child.selectOption(process.env.OPSLI_RELATION!)
+  await dialog.getByLabel('子表关联字段').selectOption('car_id')
+  if (process.env.OPSLI_SHOTS)
+    await page.screenshot({ path: process.env.OPSLI_SHOTS + '/' + info.project.name + '-relation.png' })
+  await dialog.getByText('确认关联').click()
+  await dialog.getByText('下一步').click()
+  await expect(dialog.locator('.gp-files input:checked')).toHaveCount(17)
+  await dialog.getByText('TestMaintenanceRestController.java', { exact: true }).click()
+  await expect(dialog.getByLabel('生成源码', { exact: true })).toContainText('requireDetail')
+  const file = page.waitForEvent('download', { timeout: 12000 })
+  await dialog.getByRole('button', { name: '生成代码' }).click()
+  const zip = await file
+  if (process.env.OPSLI_GENERATED_OUTPUT)
+    await zip.saveAs(process.env.OPSLI_GENERATED_OUTPUT + '/' + info.project.name + '-relation.zip')
+  await expect(dialog).toHaveCount(0)
+  await rowAction(page, row, '生成历史')
+  const first = dialog.locator('.gen-history-row').first()
+  await expect(first).toContainText('17 个文件')
+  await expect(first.getByText('查看版本')).toBeInViewport()
+  const latest = await first.locator('strong').innerText()
+  if (await dialog.getByText('下一页', { exact: true }).isVisible()) {
+    await dialog.getByText('下一页', { exact: true }).click()
+    await expect(first.locator('strong')).not.toHaveText(latest)
+    await dialog.getByText('上一页', { exact: true }).click()
+    await expect(first.locator('strong')).toHaveText(latest)
+  }
+  if (process.env.OPSLI_SHOTS) {
+    await expect(page.locator('.toast:visible')).toHaveCount(0, { timeout: 8000 })
+    await page.screenshot({
+      animations: 'disabled',
+      path: process.env.OPSLI_SHOTS + '/' + info.project.name + '-history.png',
+    })
+  }
+  await page.setViewportSize({ width: 375, height: 667 })
+  await expect(first.getByText('查看版本')).toBeInViewport()
+  await expect(first.getByText('下载原版')).toBeInViewport()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const reading = page.waitForResponse((r) => r.url().includes('/generator/logs/revision?'))
+  await first.getByText('查看版本').click()
+  const viewed = await reading
+  const snapshot = (await viewed.json()).data
+  expect(snapshot.options.foreignKey).toBe('car_id')
+  const wrong = new URL(viewed.url())
+  wrong.searchParams.set('tableId', process.env.OPSLI_RELATION!)
+  const scopeHeaders = { 'T-Authorization': (await viewed.request().headerValue('t-authorization'))! }
+  expect((await (await page.request.get(wrong.href, { headers: scopeHeaders })).json()).code).toBe(50148)
+  await expect(dialog.locator('.gp-files button')).toHaveCount(17)
+  const old = page.waitForEvent('download', { timeout: 12000 })
+  await dialog.getByText('下载原版').click()
+  const original = await old
+  if (process.env.OPSLI_GENERATED_OUTPUT)
+    await original.saveAs(process.env.OPSLI_GENERATED_OUTPUT + '/' + info.project.name + '-original.zip')
+  const saved = readFileSync(await original.path())
+  expect(saved.includes(Buffer.from('TestMaintenanceRestController.java'))).toBe(true)
+  await dialog.getByText('载入参数').click()
+  await expect(dialog.getByPlaceholder('模块名', { exact: true })).toHaveValue('gentest')
+  await dialog.getByText('修改关联').click()
+  await expect(dialog.getByLabel('子表关联字段')).toHaveValue('car_id')
+  await dialog.getByText('确认关联').click()
+  await dialog.getByText('下一步').click()
+  await expect(dialog.locator('.gp-files input:checked')).toHaveCount(17)
+})
+
+test('生成器下载对应版本的代码包', async ({ page }, info) => {
+  test.skip(!writes || !process.env.OPSLI_GENERATED, '需要 test_car 和 React 模板')
+  const { dialog, label } = await carGenerator(page, info.project.name)
   await dialog.getByRole('button', { name: '下一步' }).click()
+  const files = dialog.locator('.gp-files')
+  await expect(files.getByRole('checkbox', { checked: true })).toHaveCount(10)
+  await files.getByText('resource.ts', { exact: true }).click()
+  await expect(dialog.getByLabel('生成源码', { exact: true })).toContainText('gentest/carinfo')
+  if (process.env.OPSLI_SHOTS)
+    await page.screenshot({ path: process.env.OPSLI_SHOTS + '/' + info.project.name + '-preview.png' })
+  await dialog.getByRole('button', { name: '参数核对' }).click()
   await expect(dialog.locator('.generate-review')).toContainText('test_car')
   await expect(dialog.locator('.generate-review')).toContainText(label)
   await dialog.getByRole('button', { name: '上一步' }).click()
   await expect(dialog.getByPlaceholder('模块名', { exact: true })).toHaveValue('gentest')
   await dialog.getByRole('button', { name: '下一步' }).click()
+  await expect(files.getByRole('checkbox', { checked: true })).toHaveCount(10)
+  const local = info.outputPath('local')
+  mkdirSync(local, { recursive: true })
+  writeFileSync(local + '/resource.ts', '// 手写逻辑')
+  await dialog.getByLabel('选择本地代码目录').setInputFiles(local)
+  await expect(dialog.getByLabel('本地与生成代码差异')).toContainText('手写逻辑')
+  await expect(files.getByRole('checkbox', { checked: true })).toHaveCount(9)
+  await dialog.getByRole('button', { name: '上一步' }).click()
+  await dialog.getByRole('button', { name: '下一步' }).click()
+  await expect(dialog.getByLabel('本地与生成代码差异')).toContainText('手写逻辑')
+  await expect(files.getByRole('checkbox', { checked: true })).toHaveCount(9)
+  await page.setViewportSize({ width: 375, height: 667 })
+  await expect(dialog.getByLabel('查看文件')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '生成代码' })).toBeInViewport()
+  if (process.env.OPSLI_SHOTS)
+    await page.screenshot({
+      path: process.env.OPSLI_SHOTS + '/' + info.project.name + '-preview-mobile.png',
+    })
+  await dialog.getByLabel('生成此文件').check()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(files.getByRole('checkbox', { checked: true })).toHaveCount(10)
+  const submit = page.waitForRequest((r) => new URL(r.url()).pathname.endsWith('/generator/logs/create'))
   const download = page.waitForEvent('download', { timeout: 12000 })
   await dialog.getByRole('button', { name: '生成代码' }).click()
   const file = await download
@@ -434,6 +601,54 @@ test('生成器下载对应版本的代码包', async ({ page }, info) => {
   expect(raw.subarray(0, 2).toString()).toBe('PK')
   expect(raw.includes(Buffer.from('gentest/carinfo/index.tsx'))).toBe(true)
   expect(raw.includes(Buffer.from('gentest/carinfo/resource.ts'))).toBe(true)
+
+  const request = await submit
+  const url = new URL(request.url())
+  const headers = { 'T-Authorization': (await request.headerValue('t-authorization'))! }
+  const get = (target: URL) => page.request.get(target.href, { headers })
+  // 同一份预览重复提交时，过期版本或过期的首次创建都必须被拒绝
+  expect((await (await get(url)).json()).code).toBe(10107)
+  const lookup = new URL('getByTableId', url)
+  lookup.searchParams.set('tableId', url.searchParams.get('tableId')!)
+  const latest = (await (await get(lookup)).json()).data
+  url.searchParams.set('id', latest.id)
+  url.searchParams.set('version', String(latest.version))
+  const stale = new URL(url)
+  stale.searchParams.set('fingerprint', 'stale')
+  expect((await (await get(stale)).json()).code).toBe(50145)
+  const indices = url.searchParams.get('selected')!.split(',')
+  expect(indices).toHaveLength(10)
+  // 本例最后手动勾回 resource.ts，取消该项只下载另外九个文件
+  url.searchParams.set('selected', indices.slice(0, -1).join(','))
+  const partial = await (await get(url)).body()
+  expect(partial.subarray(0, 2).toString()).toBe('PK')
+  expect(partial.includes(Buffer.from('gentest/carinfo/index.tsx'))).toBe(true)
+  expect(partial.includes(Buffer.from('gentest/carinfo/resource.ts'))).toBe(false)
+
+  // Vue 2 的旧请求不带预览参数，省略版本仍可下载完整代码
+  const legacy = new URL(url)
+  for (const key of ['stamp', 'fingerprint', 'selected', 'version']) legacy.searchParams.delete(key)
+  const complete = await (await get(legacy)).body()
+  expect(complete.includes(Buffer.from('gentest/carinfo/resource.ts'))).toBe(true)
+
+  const freshId = process.env['OPSLI_GENERATOR_FRESH_' + info.project.name.toUpperCase()]
+  if (freshId) {
+    legacy.searchParams.delete('id')
+    legacy.searchParams.set('tableId', freshId)
+    const preview = new URL(legacy)
+    preview.pathname = preview.pathname.replace(/create$/, 'preview')
+    const result = (await (await page.request.post(preview.href, { headers })).json()).data
+    legacy.searchParams.set('stamp', result.stamp)
+    legacy.searchParams.set('fingerprint', result.fingerprint)
+    legacy.searchParams.set('selected', '0')
+    const responses = await Promise.all([get(legacy), get(legacy)])
+    const outcomes = await Promise.all(
+      responses.map(async (r) =>
+        (await r.body()).subarray(0, 2).toString() === 'PK' ? 0 : (await r.json()).code,
+      ),
+    )
+    expect(outcomes.sort()).toEqual([0, 10107])
+  }
 })
 test('隔离库并发编辑参数拒绝旧版本', async ({ page, context }) => {
   test.skip(!writes, '限一次性隔离库')
