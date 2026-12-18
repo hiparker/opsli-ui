@@ -1,4 +1,4 @@
-# OPSLI 快速开发平台 · 前端工作台 (v3.1.4)
+# OPSLI 快速开发平台 · 前端工作台 (v3.2.0)
 
 [React 双前端启动、部署与模板说明](docs/modern.md) · [功能对照](docs/parity.csv) · [验收记录](docs/verification.md) · [体验规范](docs/experience/README.md)
 
@@ -13,7 +13,15 @@
 
 > OPSLI 是一款低代码快速开发平台，零代码开发，致力于做更简洁、高效、优雅的企业级后台管理系统！
 
-> **OPSLI v3.1.4** 采用全新升级的 **React 18 + TypeScript + Vite 8** Monorepo 架构，提供 **Arco Design 2（`opsli-arco`）** 与 **Ant Design 6（`opsli-antd`）** 两套开箱即用的原生组件库前端，并与后端 **Spring Boot 4.2 + JDK 25** 深度协同。项目保留旧版 `vue-admin-better` 目录以供历史项目平滑兼容。
+> **OPSLI v3.2.0** 采用全新升级的 **React 18 + TypeScript + Vite 8** Monorepo 架构，提供 **Arco Design 2（`opsli-arco`）** 与 **Ant Design 6（`opsli-antd`）** 两套开箱即用的原生组件库前端，并与后端 **Spring Boot 4.2 + JDK 25** 深度协同。项目保留旧版 `vue-admin-better` 目录以供历史项目平滑兼容。
+
+## v3.2.0 AI 业务设计与模型管理
+
+Arco Design 和 Ant Design 支持在「开发工具 → 开发向导 → 代码生成器」中描述业务需求，编辑单表草稿并带入新增向导。保存后可从「模块接入」预览代码、核对表结构和菜单权限。以客户管理为例的操作步骤见[使用说明](docs/modern.md#模块接入与客户管理样例v320-第三轮)
+
+助手默认离线。租户管理员可配置本机模型或受信任的 HTTPS 服务，测试连接，查看调用记录与用量。使用远程模型前请核对目标服务、数据范围和费用
+
+从 v3.1.4 升级前备份数据库并暂停生成与同步，执行后端 `db-file/2.2-springboot3/generator/3.2.0.sql`，先更新全部后端实例再更新前端。模型管理需单独授权，详见[配置说明](docs/modern.md#自定义模型服务v320-第四轮)
 
 ## v3.1.4 结构检测历史、SQL 导出和批量同步
 
@@ -68,7 +76,7 @@ Arco Design 和 Ant Design 支持预览生成源码、在浏览器内对比本�
 
 > 历史 Vue 2 前端保留在 `vue-admin-better/` 目录中，可按原有流程独立维护；新项目推荐直接使用 `opsli-arco` 或 `opsli-antd`。
 
-### 配套后端版本（`opsli-boot` v3.1.4）
+### 配套后端版本（`opsli-boot` v3.2.0）
 
 | 名称 | 版本号 | | 名称 | 版本号 |
 | --- | --- | --- | --- | --- |

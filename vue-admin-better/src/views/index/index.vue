@@ -1670,6 +1670,14 @@
             content: "发布3.1.4",
             timestamp: "2026-12-18",
           },
+          {
+            content: "React 双前端支持 AI 业务设计、可编辑单表草稿、模块接入、租户模型管理与自定义 HTTPS 模型服务",
+            timestamp: "2026-12-19",
+          },
+          {
+            content: "发布3.2.0",
+            timestamp: "2026-12-19",
+          },
         ];
         data.map((item, index) => {
           if (index === data.length - 1) {
