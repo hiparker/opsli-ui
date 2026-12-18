@@ -3,11 +3,13 @@ import { useQuery } from '@tanstack/react-query'
 import { call, gen } from '@opsli/api'
 import { notify } from '@opsli/core'
 import { State, useTask, useUI } from './ui'
+import { StructureInspection } from './generation-tools'
 import type { Plan } from './generation-batch'
 
 export function PlanLibrary({ close, load }: { close: () => void; load: (plan: Plan) => void }) {
   const { Panel, Button, confirm } = useUI()
   const { busy, run } = useTask()
+  const [inspecting, inspect] = useState<{ plan: Plan; trigger: Element | null }>()
   const [query, search] = useState('')
   const [page, turn] = useState(0)
   const plans = useQuery({
@@ -58,6 +60,13 @@ export function PlanLibrary({ close, load }: { close: () => void; load: (plan: P
             <div className="flex">
               <strong>{plan.name}</strong>
               <span>{plan.config.tables.length} 张表</span>
+              <Button
+                link
+                disabled={busy}
+                onClick={() => inspect({ plan, trigger: document.activeElement })}
+              >
+                结构检测
+              </Button>
               <Button link disabled={busy} onClick={() => load(plan)}>
                 载入方案
               </Button>
@@ -82,6 +91,21 @@ export function PlanLibrary({ close, load }: { close: () => void; load: (plan: P
             下一页
           </Button>
         </div>
+      )}
+      {inspecting && (
+        <StructureInspection
+          row={{ tables: inspecting.plan.config.tables }}
+          planName={inspecting.plan.name}
+          close={() => {
+            const { trigger } = inspecting
+            inspect(undefined)
+            // Arco 恢复外层抽屉的焦点锁后会先聚焦搜索框。
+            requestAnimationFrame(() => {
+              if (trigger instanceof HTMLElement && trigger.isConnected)
+                trigger.focus({ preventScroll: true })
+            })
+          }}
+        />
       )}
     </Panel>
   )

@@ -420,3 +420,41 @@
     height: clamp(142px, calc(100dvh - 457px), 360px);
   }
 }
+.gen-plan-item .flex {
+  flex-wrap: wrap;
+}
+.gen-inspection-filter {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.gen-inspection-filter label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.gen-inspection-filter input {
+  accent-color: var(--brand);
+}
+.inspection-entries {
+  margin-block: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+  font-variant-numeric: tabular-nums;
+}
+.sync-plan .gen-row {
+  margin: 0;
+  justify-content: space-between;
+}
+.sync-plan summary {
+  cursor: pointer;
+  color: var(--brand);
+  margin-top: 8px;
+}
+.sync-plan code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sync-plan [role='alert'] {
+  color: var(--danger);
+}

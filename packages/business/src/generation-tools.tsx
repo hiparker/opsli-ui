@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { gen, call } from '@opsli/api'
+import { gen, call, saveBlob } from '@opsli/api'
 import { notify } from '@opsli/core'
 import { list, validate, type Row } from '@opsli/shared'
 import { Fields, State, useUI, useTask } from './ui'
@@ -15,6 +15,12 @@ import {
 } from './generation-batch'
 import { GenerationPreview } from './generation-preview'
 import { incremental, type Preview } from './generated-files'
+import {
+  inspectionRows,
+  inspectionSummary,
+  inspectionMarkdown,
+  type InspectionResult,
+} from './structure-report'
 import type { EditorProps } from './crud'
 
 export function PresetBar({
@@ -160,55 +166,49 @@ export function PresetBar({
   )
 }
 
-type Inspection = {
-  tableName: string
-  exists: boolean
-  configuredCount: number
-  actualCount: number
-  differences: { field: string; actual?: string; configured?: string; reason: string }[]
-}
-type InspectionResult = { id: string; report?: Inspection; error?: string }
-
-function status(item: InspectionResult) {
-  return !item.report
-    ? '失败'
-    : !item.report.exists
-      ? '缺表'
-      : item.report.differences.length
-        ? '差异'
-        : '一致'
-}
-export function StructureInspection({ row, close }: EditorProps) {
+export function StructureInspection({
+  row,
+  close,
+  planName,
+}: Pick<EditorProps, 'row' | 'close'> & { planName?: string }) {
   const { Panel, Button } = useUI()
   const [page, go] = useState(0)
-  const [pos, choose] = useState(0)
+  const [selected, choose] = useState<string>()
+  const [issuesOnly, filter] = useState(false)
   const batch = !!row.tables
-  const tables: Row[] = row.tables ?? [row]
+  const tables = ((row.tables ?? [row]) as Row[]).map(({ id, tableName }) => ({ id, tableName }))
   const ids = tables.map((t) => t.id)
   const {
     data: reports,
+    dataUpdatedAt,
     error,
     isFetching,
     refetch,
   } = useQuery({
-    queryKey: ['gen-inspect', ids],
+    queryKey: ['gen-inspect', tables],
+    refetchOnReconnect: false,
+    refetchOnWindowFocus: false,
+    retry: false,
     gcTime: 0,
-    queryFn: async (): Promise<InspectionResult[]> => {
-      if (!batch)
-        return [
-          { id: row.id, report: await call<Inspection>(gen + 'table/inspect', 'get', { id: row.id }) },
-        ]
-      const result = await call<InspectionResult[]>(gen + 'table/inspectBatch', 'post', { ids })
-      if (
-        !Array.isArray(result) ||
-        ids.length !== result.length ||
-        ids.some((id, i) => result[i]?.id !== id)
-      )
-        throw Error('检测结果不完整，请重新检测')
-      return result
+    queryFn: async () => {
+      const result = await call<InspectionResult[]>(gen + 'table/inspectBatch', 'post', {
+        ids,
+        archive: true,
+      })
+      return inspectionRows(tables, result)
     },
   })
-  const data = reports?.[pos]?.report
+  const visible = issuesOnly ? reports?.filter((item) => item.status !== '一致') : reports
+  const current = visible?.find((item) => item.id === selected) ?? visible?.[0]
+  const data = current?.report
+  const download = () => {
+    if (!reports || error || isFetching) return
+    const content = inspectionMarkdown(reports, dataUpdatedAt, planName)
+    saveBlob(
+      new Blob([content], { type: 'text/markdown;charset=utf-8' }),
+      'opsli-inspection-' + dataUpdatedAt + '.md',
+    )
+  }
   const reload = () => {
     go(0)
     void refetch()
@@ -219,46 +219,71 @@ export function StructureInspection({ row, close }: EditorProps) {
       close={close}
       drawer="standard"
     >
+      {planName && <p className="gen-note">生成方案 · {planName}</p>}
       <div className="gen-row">
-        <span className="gen-note">只读检测字段类型、长度、精度、主键和非空约束，不修改数据库</span>
+        <span className="gen-note">检测字段类型、长度、精度、主键和非空约束，不修改业务表</span>
         <Button link busy={isFetching} onClick={reload}>
           重新检测
+        </Button>
+        <Button link disabled={!reports || !!error || isFetching} onClick={download}>
+          {batch ? '导出全部报告' : '导出报告'}
         </Button>
       </div>
       {isFetching || error || !reports ? (
         <State loading={isFetching} error={error} retry={reload} />
       ) : (
         <>
+          {reports.some((item) => item.report) && (
+            <p className="gen-note">
+              {reports.some((item) => item.report && !item.archived)
+                ? '本次检测未归档，请检查演示模式或服务版本'
+                : '已保存到各表的「检测历史」'}
+            </p>
+          )}
           {batch && (
             <>
-              <p className="gen-note" role="status">
-                {['一致', '差异', '缺表', '失败']
-                  .map((label) => label + ' ' + reports.filter((r) => status(r) === label).length)
-                  .join(' · ')}
-              </p>
+              <div className="gen-row gen-inspection-filter">
+                <p className="gen-note" role="status">
+                  {inspectionSummary(reports)}
+                </p>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={issuesOnly}
+                    onChange={(e) => {
+                      filter(e.target.checked)
+                      choose(current?.id)
+                      go(0)
+                    }}
+                  />
+                  仅看异常
+                </label>
+              </div>
               <div className="gen-inspected" aria-label="逐表检测结果">
-                {reports.map((item, i) => (
+                {visible?.map((item) => (
                   <button
                     key={item.id}
                     type="button"
-                    aria-pressed={pos === i}
+                    aria-pressed={current?.id === item.id}
                     onClick={() => {
-                      choose(i)
+                      choose(item.id)
                       go(0)
                     }}
                   >
-                    <span>{item.report?.tableName ?? tables[i].tableName}</span>
+                    <span>{item.tableName}</span>
                     <strong>
-                      {status(item)}
-                      {status(item) === '差异' ? ' ' + item.report?.differences.length + ' 项' : ''}
+                      {item.status}
+                      {item.status === '差异' ? ' ' + item.report?.differences.length + ' 项' : ''}
                     </strong>
                   </button>
                 ))}
               </div>
             </>
           )}
-          {!data ? (
-            <p role="alert">{reports[pos].error || '无法检测此表'}</p>
+          {!current ? (
+            <p role="status">所有表的已检测字段均一致</p>
+          ) : !data ? (
+            <p role="alert">{current.error}</p>
           ) : (
             <>
               <p role="status">

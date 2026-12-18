@@ -20,6 +20,8 @@ import { useUI, useTask, Fields, focusInvalid, Pick, State } from './ui'
 import { compareFiles, type Comparison, type Preview } from './generated-files'
 import { GenerationHistory, RelationFields } from './generation-options'
 import { BatchGenerator, StructureInspection, PresetBar } from './generation-tools'
+import { InspectionHistory } from './structure-history'
+import { SyncTables, exportSql, validPlan, type SyncPreview } from './structure-sync'
 import { PlanLibrary } from './generation-plans'
 import { GenerationPreview } from './generation-preview'
 import type { EditorProps } from './crud'
@@ -34,15 +36,8 @@ function compactDir(rawPath: string): string {
   return '…/' + parts.slice(-2).join('/')
 }
 
-type SyncPreview = {
-  operation: 'create' | 'add' | 'unchanged'
-  tableName: string
-  columns: string[]
-  fingerprint: string
-}
-
 function SyncTable({ row, close, done }: EditorProps) {
-  const { Panel } = useUI()
+  const { Panel, Button } = useUI()
   const { busy, run } = useTask()
   const { data, error, refetch, isFetching } = useQuery({
     queryKey: ['syncPreview', row.id],
@@ -52,13 +47,7 @@ function SyncTable({ row, close, done }: EditorProps) {
     refetchOnReconnect: false,
     queryFn: async () => {
       const plan = await call<SyncPreview>(gen + 'table/syncPreview', 'params', { id: row.id })
-      if (
-        !plan?.fingerprint ||
-        plan.tableName !== row.tableName ||
-        !['create', 'add', 'unchanged'].includes(plan.operation) ||
-        !Array.isArray(plan.columns)
-      )
-        throw Error('无法核对表结构，请刷新列表并确认后端已升级')
+      if (!validPlan(plan, row.tableName)) throw Error('无法核对表结构，请刷新列表并确认后端已升级')
       return plan
     },
   })
@@ -92,6 +81,23 @@ function SyncTable({ row, close, done }: EditorProps) {
       save={save}
     >
       <p>{summary[data.operation]}</p>
+      {data.operation !== 'unchanged' && (
+        <Button
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              try {
+                await exportSql([{ id: row.id, tableName: data.tableName, fingerprint: data.fingerprint }])
+              } catch (e) {
+                if (e instanceof BusinessError && [50103, 50104].includes(e.code)) await refetch()
+                throw e
+              }
+            })
+          }
+        >
+          导出 SQL
+        </Button>
+      )}
       {data.columns.length > 0 && (
         <ol className="sync-columns">
           {data.columns.map((column) => (
@@ -118,6 +124,8 @@ export default function Generator(p: EditorProps) {
       />
     )
   }
+  if (p.name === '检测历史') return <InspectionHistory {...p} />
+  if (p.name === '批量同步') return <SyncTables {...p} />
   if (p.name === '结构检测' || p.name === '批量检测') return <StructureInspection {...p} />
   if (p.name === '批量生成') return <BatchGenerator {...p} />
   if (p.name === '生成历史') {

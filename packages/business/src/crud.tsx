@@ -577,6 +577,7 @@ export function Crud({
     })
   // 进入跨页模式后清空普通勾选，批量删除始终只读当前页的 selected。
   const batchInspect = isTable && can('select')
+  const batchSync = batchInspect && can('sync')
   const batchCreate = batchInspect && can('create')
   const picking = batchInspect && picked !== undefined
   const tray = useRef<HTMLElement>(null)
@@ -596,10 +597,12 @@ export function Crud({
     select([])
     pick(result.tables)
   }
-  const inspectTables = () => {
+  const inspectTables = () => reviewTables('批量检测')
+  const syncTables = () => reviewTables('批量同步')
+  const reviewTables = (action: string) => {
     const tables = picked ?? rows.filter((row) => selected.includes(row.id))
-    if (tables.length < 2 || tables.length > 10) return notify('请选择 2 至 10 张表进行检测')
-    act('批量检测', { tables })
+    if (tables.length < 2 || tables.length > 10) return notify('请选择 2 至 10 张表')
+    act(action, { tables })
   }
   const batchGenerate = () => {
     const tables = rows.filter((row) => selected.includes(row.id))
@@ -646,6 +649,7 @@ export function Crud({
         link('生成历史', 'create')
         link('生成菜单', 'createMenu')
         link('结构检测', 'select')
+        link('检测历史', 'select')
         link('同步', 'sync')
       }
       if (isTemplate) link('复制', 'copy')
@@ -1043,6 +1047,9 @@ export function Crud({
                             run: () => selectTables(selected),
                           },
                           { label: '批量检测', disabled: selected.length < 2, run: inspectTables },
+                          ...(batchSync
+                            ? [{ label: '批量同步', disabled: selected.length < 2, run: syncTables }]
+                            : []),
                           ...(batchCreate
                             ? [{ label: '批量生成', disabled: selected.length < 2, run: batchGenerate }]
                             : []),
@@ -1090,6 +1097,11 @@ export function Crud({
                       <Button disabled={selected.length < 2} onClick={inspectTables}>
                         批量检测
                       </Button>
+                      {batchSync && (
+                        <Button disabled={selected.length < 2} onClick={syncTables}>
+                          批量同步
+                        </Button>
+                      )}
                       {batchCreate && (
                         <Button disabled={selected.length < 2} onClick={batchGenerate}>
                           批量生成
@@ -1132,6 +1144,11 @@ export function Crud({
                 <Button disabled={picked.length < 2} onClick={inspectTables}>
                   批量检测
                 </Button>
+                {batchSync && (
+                  <Button disabled={picked.length < 2} onClick={syncTables}>
+                    批量同步
+                  </Button>
+                )}
                 {batchCreate && (
                   <Button
                     primary
