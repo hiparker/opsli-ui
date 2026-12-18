@@ -483,6 +483,256 @@ async function carGenerator(page: Page, project: string) {
   return { row, dialog, label }
 }
 
+test('生成历史跨页对比、失败重试和交换版本', async ({ page }, info) => {
+  const path = '/deve/generator/creater'
+  const generatorCalls: string[] = []
+  const gap = 'keep\n'.repeat(45)
+  const source = (base: boolean) =>
+    gap + (base ? 'oldValue' : 'newValue') + '\n' + gap + (base ? 'before' : 'after')
+  let fail = true
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  await page.route('**/opsli-boot/**', async (route) => {
+    const url = new URL(route.request().url())
+    const action = url.pathname.split('/').pop()!
+    const id = url.searchParams.get('id')
+    const base = id === '11'
+    if (url.pathname.includes('/generator/logs/')) generatorCalls.push(action)
+    if (action === 'revision' && base && fail) {
+      fail = false
+      return route.fulfill({ json: { code: 50148, msg: '找不到此生成版本' } })
+    }
+    const data: Record<string, unknown> = {
+      getInfo: { ...testUser, perms: [...testUser.perms, 'dev_generator_select', 'dev_generator_create'] },
+      findMenuTree: [
+        ...testMenus,
+        { path, title: '代码生成器', component: 'views/modules/generator/table/index' },
+      ],
+      findPage: { total: 1, rows: [{ id: 'car', tableName: 'test_car', tableType: '0' }] },
+      getDictListByCode: [],
+      unread: 0,
+      history: Array.from({ length: url.searchParams.get('before') === '2' ? 1 : 11 }, (_, i) => ({
+        id: String(url.searchParams.get('before') === '2' ? 1 : 11 - i),
+        title: '汽车',
+        fileCount: 2,
+        createdAt: '2026-12-18',
+      })),
+      revision: {
+        options: { codeTitle: '汽车', foreignKey: base ? 'old_id' : 'car_id' },
+        files: [
+          { path: 'src/page.ts', content: source(base) },
+          { path: base ? 'a/extra.ts' : 'b/extra.ts', content: base ? 'baseOnly' : 'targetOnly' },
+        ],
+      },
+    }
+    await route.fulfill({ json: { code: 0, data: data[action] } })
+  })
+  await page.goto('/#' + path)
+  const row = page.locator('tbody tr').filter({ hasText: 'test_car' }).first()
+  await expect(row.locator('input[type=checkbox]')).toHaveCount(1)
+  await expect(page.getByText('批量生成', { exact: true })).toBeVisible()
+  await expect(page.getByText('批量删除', { exact: true })).toHaveCount(0)
+  await rowAction(page, row, '生成历史')
+  const dialog = panel(page)
+  const first = dialog.locator('.gen-history-row').first()
+  await first.getByText('设为基准').click()
+  await expect(first.getByText('与基准对比')).toHaveCount(0)
+  await dialog.getByText('下一页', { exact: true }).click()
+  await expect(first).toContainText('#1 ·')
+  await first.getByText('与基准对比').click()
+  await expect(dialog.locator('.gp-view')).toHaveCount(0)
+  await dialog.getByText('重新加载').click()
+  await expect(dialog).toContainText('#11 → #1')
+  const diff = dialog.getByLabel('基准与目标代码差异')
+  await expect(diff.locator('.gp-remove').first()).toContainText('oldValue')
+  await expect(diff.locator('.gp-add').first()).toContainText('newValue')
+  await expect(dialog.locator('.gp-tools')).toContainText('变更 1 · 仅目标 1 · 仅基准 1 · 相同 0')
+  await expect(diff.locator('.gp-remove').first()).toBeInViewport()
+  await dialog.getByLabel('下一处差异').click()
+  await expect(diff.locator('.gp-add').last()).toBeInViewport()
+  await expect(dialog.getByLabel('下一处差异')).toBeDisabled()
+  await dialog.getByLabel('上一处差异').click()
+  await expect(diff.locator('.gp-remove').first()).toBeInViewport()
+  await dialog.getByText('看源码').click()
+  await expect(dialog.getByLabel('生成源码', { exact: true })).toHaveText(source(false))
+  await dialog.getByText('参数对比').click()
+  await expect(dialog.locator('dd')).toHaveText('old_id → car_id')
+  await dialog.getByText('交换版本').click()
+  await expect(diff.locator('.gp-add').first()).toContainText('oldValue')
+  await page.setViewportSize({ width: 375, height: 667 })
+  await dialog.getByLabel('查看文件').selectOption('1')
+  await expect(dialog.getByLabel('生成源码', { exact: true })).toHaveText('baseOnly')
+  await dialog.getByLabel('查看文件').selectOption('2')
+  await expect(dialog.getByLabel('生成源码', { exact: true })).toHaveText('targetOnly')
+  await expect(dialog.getByText('查看目标版本')).toBeInViewport()
+  await dialog.getByText('查看目标版本').click()
+  await expect(dialog).toContainText('版本 #11')
+  await expect(dialog.getByText('载入参数')).toBeVisible()
+  await dialog.getByText('返回历史').click()
+  await expect(first).toContainText('#1 ·')
+  await dialog.getByText('取消基准').click()
+  await expect(first.getByText('设为基准')).toBeVisible()
+  expect(generatorCalls).toContain('revision')
+  expect(generatorCalls.every((action) => ['history', 'revision'].includes(action))).toBe(true)
+})
+
+test('生成器结构检测、个人预设与跨表批量下载', async ({ page }, info) => {
+  test.skip(
+    process.env.OPSLI_ISOLATED !== 'yes' ||
+      process.env.OPSLI_BATCH !== 'yes' ||
+      !/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.OPSLI_BACKEND || ''),
+    '需要隔离库中的汽车和保养样例',
+  )
+  await page.goto('/')
+  await page
+    .locator('.quick-accounts')
+    .getByRole('button', { name: /系统管理员/ })
+    .click()
+  await expect(page.locator('.shell')).toBeVisible({ timeout: 15000 })
+  const main = await view(page, '/deve/generator/creater')
+  const row = (name: string) =>
+    main
+      .locator('tbody tr')
+      .filter({ has: page.getByText(name, { exact: true }) })
+      .first()
+  await main.getByPlaceholder('表名', { exact: true }).fill('test_')
+  await main.getByRole('button', { name: /^查\s*询$/ }).click()
+  const car = row('test_car')
+  const child = row('test_maintenance')
+  const dialog = panel(page)
+  await rowAction(page, car, '结构检测')
+  await expect(dialog).toContainText(/已检测字段一致|项差异/)
+  await dialog.getByText('重新检测').click()
+  await expect(dialog).toContainText(/已检测字段一致|项差异/)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  for (const item of [car, child])
+    await item.locator('.arco-checkbox:visible,.ant-checkbox-wrapper:visible').first().click()
+  await main.getByText('批量生成', { exact: true }).click()
+  const preset = '批量' + info.project.name + Date.now()
+  for (const [label, value] of Object.entries({
+    包路径: 'org.opsli.modulars',
+    模块名: 'batchtest',
+    作者: 'Tester',
+  }))
+    await dialog.getByPlaceholder(label, { exact: true }).fill(value)
+  await dialog.locator('.ant-select,.arco-select').first().click()
+  await page
+    .locator('.ant-select-item-option:visible,.arco-select-option:visible')
+    .filter({ hasText: info.project.name === 'arco' ? 'ReactArcoDesign' : 'ReactAntDesign' })
+    .first()
+    .click()
+  await dialog.getByText('存为预设').click()
+  await dialog.getByPlaceholder('预设名称').fill(preset)
+  await dialog.getByText('保存预设').click()
+  await dialog.getByLabel('个人生成预设').selectOption({ label: preset })
+  await dialog.getByPlaceholder('作者').fill('Another')
+  await dialog.getByText('应用预设').click()
+  await expect(dialog.getByPlaceholder('作者')).toHaveValue('Tester')
+  await dialog.getByText('下一步').click()
+  const picker = dialog.getByLabel('切换表')
+  for (const i of ['0', '1']) {
+    await picker.selectOption(i)
+    await dialog.getByPlaceholder('子模块名').fill('same')
+  }
+  await dialog.getByText('预览全部').click()
+  await expect(dialog).toContainText('子模块名重复')
+  await dialog.getByPlaceholder('子模块名').fill('other')
+  const previewResponse = page.waitForResponse((r) => r.url().endsWith('/generator/logs/previewBatch'))
+  await dialog.getByText('预览全部').click()
+  const response = await previewResponse
+  const headers = { 'T-Authorization': (await response.request().headerValue('t-authorization'))! }
+  const api = new URL('.', response.url()).href
+  const { tables } = response.request().postDataJSON()
+  const selections = (await response.json()).data.map((p: { stamp: string; fingerprint: string }) => ({
+    stamp: p.stamp,
+    fingerprint: p.fingerprint,
+    selected: '0',
+  }))
+  const rejected = await page.request.post(api + 'createBatch', {
+    headers,
+    data: { tables, selections: [selections[0], { ...selections[1], fingerprint: 'stale' }] },
+  })
+  expect((await rejected.json()).code).toBe(50145)
+  await expect(dialog.locator('.gp-view')).toBeVisible({ timeout: 12000 })
+  const first = dialog.locator('.gp-files input').first()
+  await first.uncheck()
+  await picker.selectOption('1')
+  await expect(first).toBeChecked()
+  await picker.selectOption('0')
+  await expect(first).not.toBeChecked()
+  await dialog.getByText('上一步', { exact: true }).click()
+  await expect(dialog.getByPlaceholder('子模块名')).toHaveValue('same')
+  await dialog.getByText('预览全部').click()
+  await expect(dialog.locator('.gp-view')).toBeVisible()
+  await expect(first).not.toBeChecked()
+  await first.check()
+  await page.setViewportSize({ width: 375, height: 667 })
+  await expect(dialog.getByText('下载 ZIP')).toBeInViewport()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const downloaded = page.waitForEvent('download', { timeout: 12000 })
+  await dialog.getByText('下载 ZIP').click()
+  const file = await downloaded
+  if (process.env.OPSLI_GENERATED_OUTPUT)
+    await file.saveAs(process.env.OPSLI_GENERATED_OUTPUT + '/' + info.project.name + '-batch.zip')
+  await expect(dialog).toHaveCount(0)
+  const state = async (tableId: string) => {
+    const get = async (action: string) =>
+      (await (await page.request.get(api + action, { headers, params: { tableId } })).json()).data
+    return { log: await get('getByTableId'), history: await get('history') }
+  }
+  const saved = await Promise.all(tables.map((t: { tableId: string }) => state(t.tableId)))
+  const stale = tables.map((t: { tableId: string }, i: number) => ({
+    ...t,
+    id: saved[i].log.id,
+    version: saved[i].log.version - (i === 1 ? (saved[i].log.version ? 1 : -1) : 0),
+  }))
+  const staleResult = await page.request.post(api + 'previewBatch', { headers, data: { tables: stale } })
+  const staleSelections = (await staleResult.json()).data.map(
+    (p: { stamp: string; fingerprint: string }) => ({
+      stamp: p.stamp,
+      fingerprint: p.fingerprint,
+      selected: '0',
+    }),
+  )
+  const conflict = await page.request.post(api + 'createBatch', {
+    headers,
+    data: { tables: stale, selections: staleSelections },
+  })
+  expect((await conflict.json()).code).toBe(10107)
+  expect(await state(tables[0].tableId)).toEqual(saved[0])
+  expect(await state(tables[1].tableId)).toEqual(saved[1])
+  await rowAction(page, car, '生成代码')
+  await dialog.getByLabel('个人生成预设').selectOption({ label: preset })
+  await dialog.getByText('应用预设').click()
+  await expect(dialog.getByPlaceholder('模块名', { exact: true })).toHaveValue('batchtest')
+  const presetApi = new URL('../presets/', api).href
+  const presets = async () =>
+    (await (await page.request.get(presetApi + 'list', { headers, params: { tableType: '0' } })).json())
+      .data
+  const item = (await presets()).find((v: { name: string }) => v.name === preset)
+  expect(item.version).toBe(0)
+  const savePreset = async (data: object) =>
+    (await (await page.request.post(presetApi + 'save', { headers, data })).json()).code
+  expect(await savePreset({ ...item, id: null, version: null })).toBe(50163)
+  expect(await savePreset({ ...item, authorName: 'Updated' })).toBe(0)
+  expect(await savePreset(item)).toBe(10107)
+  const remove = async (version: number) =>
+    (
+      await (
+        await page.request.post(presetApi + 'delete', {
+          headers,
+          params: { tableType: '0', id: item.id, version },
+        })
+      ).json()
+    ).code
+  expect(await remove(0)).toBe(10107)
+  expect(await remove(1)).toBe(0)
+  expect((await presets()).some((v: { id: string }) => v.id === item.id)).toBe(false)
+})
+
 test('主子表生成与历史回溯', async ({ page }, info) => {
   test.skip(!writes || !process.env.OPSLI_RELATION, '需要隔离库 test_maintenance')
   const { row, dialog } = await carGenerator(page, info.project.name)
