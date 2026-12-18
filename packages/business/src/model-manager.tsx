@@ -172,7 +172,7 @@ export default function ModelManager({ close }: { close: () => void }) {
         reset()
         await query.refetch()
         await cache.invalidateQueries({ queryKey: ['design-capabilities'] })
-        report('已移除自定义服务，助手仅使用离线解析')
+        report('已移除自定义服务，助手调用已停用')
       } catch (e) {
         warn(errorText(e))
       }
@@ -287,7 +287,7 @@ export default function ModelManager({ close }: { close: () => void }) {
               <p role="alert">原地址已停用，请更换地址和密钥</p>
             )}
             {!custom && !config.configured && (
-              <p role="status">未配置本机服务。请先由服务端设置模型地址和允许的模型，离线解析仍可使用</p>
+              <p role="status">请配置自定义服务，或由管理员在后端设置本机模型</p>
             )}
             {!custom && config.setting.model && !config.models.includes(config.setting.model) && (
               <p role="alert">原模型已移除，请重新选择</p>
@@ -395,7 +395,7 @@ export default function ModelManager({ close }: { close: () => void }) {
             {custom && (
               <p>仅支持兼容 Chat Completions 的 HTTPS 服务。更换地址需重新输入密钥，建议先测试再启用</p>
             )}
-            <p>每日北京时间零点重置。连接测试和生成共用额度，失败也计入，离线解析不占额度</p>
+            <p>每日北京时间零点重置。连接测试和生成共用额度，失败也计入</p>
             <div className="model-probe">
               {testing ? (
                 <Button onClick={() => testing.abort()}>停止等待</Button>

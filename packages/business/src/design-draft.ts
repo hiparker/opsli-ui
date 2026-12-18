@@ -1,3 +1,4 @@
+import type { Choice } from '@opsli/shared'
 import { defaultColumns, protectedWizardNames } from './wizard-rules'
 
 export const fieldTypes = {
@@ -17,6 +18,7 @@ export type DraftField = {
   inList: boolean
   inForm: boolean
   dictionary: string
+  options?: Choice[]
 }
 export type TableDraft = { tableName: string; comments: string; fields: DraftField[] }
 
@@ -40,7 +42,53 @@ export function editField(field: DraftField, change: Partial<DraftField>): Draft
   if (change.inForm === false) next.required = false
   if (change.required) next.inForm = true
   if (next.type !== 'varchar') next.dictionary = ''
+  if (next.dictionary !== field.dictionary || !next.dictionary) delete next.options
   return next
+}
+
+export function suggestOptions(field: DraftField): Choice[] {
+  if (field.options?.length) return field.options
+  const labels = field.label.startsWith('是否')
+    ? ['否', '是']
+    : field.label.endsWith('性别')
+      ? ['男', '女', '未知']
+      : /开票状态|发票状态/.test(field.label)
+        ? ['待开票', '已开票', '已作废']
+        : field.label.endsWith('回款状态')
+          ? ['未回款', '部分回款', '已回款']
+          : field.label.endsWith('发票类型')
+            ? ['普通发票', '专用发票']
+            : ['', '']
+  return labels.map((label, i) => ({ label, value: String(i) }))
+}
+
+export function optionIssue(code: string, name: string, options: Choice[]) {
+  if (!validName(code) || code.startsWith('tdict_') || code.length > 58)
+    return '编号须以小写字母开头，最多 58 位，请勿包含租户前缀'
+  if (!name.trim()) return '请填写字典名称'
+  if (options.length < 2 || options.length > 20) return '请填写 2 至 20 个选项'
+  const labels = new Set<string>(),
+    values = new Set<string>()
+  for (const [i, item] of options.entries()) {
+    const label = item.label.trim().toLowerCase(),
+      value = item.value.toLowerCase()
+    if (!label || !value) return '请补全选项 ' + (i + 1) + ' 的名称和值'
+    if (!/^[a-z0-9_-]{1,40}$/.test(value))
+      return '选项 ' + (i + 1) + ' 的值只支持字母、数字、下划线和短横线'
+    if (labels.has(label) || values.has(value)) return '选项 ' + (i + 1) + ' 的名称或值重复'
+    labels.add(label)
+    values.add(value)
+  }
+}
+
+export function validationFor(f: DraftField) {
+  if (f.dictionary) return ''
+  if (f.type === 'int') return 'IS_INTEGER'
+  if (f.type === 'decimal' && /金额|单价|价格|费用|税额|价税合计/.test(f.label)) return 'IS_MONEY'
+  if (f.type !== 'varchar') return ''
+  if (/邮箱|电子邮件/.test(f.label) || /(^|_)e?mail$/.test(f.name)) return 'IS_EMAIL'
+  if (/手机号|手机号码|移动电话/.test(f.label) || /(^|_)mobile(_phone)?$/.test(f.name)) return 'IS_MOBILE'
+  return ''
 }
 
 function validName(name: string) {
@@ -55,13 +103,15 @@ export function draftIssue(draft: TableDraft) {
   if (!draft.fields.length || draft.fields.length > 30) return { message: '请配置 1 至 30 个业务字段' }
   const names = new Set<string>()
   for (const [index, field] of draft.fields.entries()) {
+    // 与后端一致，避免字段名转换成 Java 属性后重名
+    const property = field.name.replace(/_(?=[0-9])/g, '')
     const message = !field.label.trim()
       ? '请填写字段描述'
       : !validName(field.name)
         ? '请填写小写英文的字段名，可含数字和单下划线'
         : protectedWizardNames.has(field.name) || ['tenant_id', 'org_id', 'parent_id'].includes(field.name)
           ? '请更换系统保留字段名'
-          : names.has(field.name)
+          : names.has(property)
             ? '字段名重复'
             : !Object.hasOwn(fieldTypes, field.type)
               ? '请选择字段类型'
@@ -69,7 +119,7 @@ export function draftIssue(draft: TableDraft) {
                 ? '请检查字典编号'
                 : ''
     if (message) return { index, message: '第 ' + (index + 1) + ' 行' + message }
-    names.add(field.name)
+    names.add(property)
   }
 }
 
@@ -99,6 +149,7 @@ export function wizardValues(draft: TableDraft) {
       izShowForm: flag(f.inForm),
       queryType: f.query ? query : '',
       dictTypeCode: f.dictionary,
+      validateType: validationFor(f),
       sort: defaultColumns.length + i,
     }
   })

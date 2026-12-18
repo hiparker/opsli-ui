@@ -1,5 +1,14 @@
 import { expect, test } from 'vitest'
-import { draftIssue, editField, newField, wizardValues, type DraftField } from './design-draft'
+import {
+  suggestOptions,
+  optionIssue,
+  validationFor,
+  draftIssue,
+  editField,
+  newField,
+  wizardValues,
+  type DraftField,
+} from './design-draft'
 import { defaultColumns } from './wizard-rules'
 
 const customer = { ...newField(), name: 'customer_name', label: '客户名称', query: true }
@@ -60,4 +69,45 @@ test('单表向导只继承允许属性并补齐系统列、查询方式和 Java
   expect(values.columnList[9]).toMatchObject({ javaType: 'BigDecimal', fieldPrecision: 2, queryType: 'EQ' })
   expect(values.columnList[10]).toMatchObject({ showType: '4', queryType: 'RANGE', javaType: 'Date' })
   expect(values.columnList[11]).toMatchObject({ showType: '1', queryType: '', sort: 11 })
+})
+
+test('优先保留模型给出的存储值，切换字典、字段类型时不带入旧选项', () => {
+  const options = [
+    { label: '待出票', value: 'pending' },
+    { label: '已出票', value: 'issued' },
+  ]
+  const status = { ...customer, label: '开票状态', dictionary: 'invoice_status', options }
+  expect(suggestOptions(status)).toEqual(options)
+  expect(optionIssue('invoice_status', status.label, options)).toBeUndefined()
+  expect(optionIssue('tdict_x', status.label, options)).toBeTruthy()
+  expect(
+    optionIssue('invoice_status', status.label, [options[0], { ...options[1], value: 'PENDING' }]),
+  ).toContain('重复')
+  expect(
+    optionIssue('invoice_status', status.label, [options[0], { ...options[1], value: 'ok,1' }]),
+  ).toBeTruthy()
+  expect(editField(status, { type: 'date' }).options).toBeUndefined()
+  expect(editField(status, { dictionary: 'different' }).options).toBeUndefined()
+  expect(suggestOptions(editField(status, { dictionary: '' })).map((o) => o.label)).toEqual([
+    '待开票',
+    '已开票',
+    '已作废',
+  ])
+  expect(suggestOptions({ ...customer, label: '是否回款' }).map((o) => o.value)).toEqual(['0', '1'])
+  expect(optionIssue('unknown', '行业', suggestOptions(customer))).toBeTruthy()
+})
+
+test('向导映射枚举等值筛选和可修改的校验规则', () => {
+  const status = { ...customer, label: '邮箱', dictionary: 'tdict_status' }
+  expect(wizardValues({ ...table, fields: [status] }).columnList.at(-1)).toMatchObject({
+    dictTypeCode: 'tdict_status',
+    showType: '2',
+    queryType: 'EQ',
+    validateType: '',
+  })
+  expect(validationFor({ ...customer, name: 'contact_mobile' })).toBe('IS_MOBILE')
+  expect(validationFor({ ...customer, label: '联系人邮箱' })).toBe('IS_EMAIL')
+  expect(validationFor({ ...customer, label: '开票金额', type: 'decimal' })).toBe('IS_MONEY')
+  expect(validationFor({ ...customer, label: '折扣率', type: 'decimal' })).toBe('')
+  expect(validationFor({ ...customer, type: 'int' })).toBe('IS_INTEGER')
 })
