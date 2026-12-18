@@ -1,6 +1,7 @@
 import { arrange, persist, readFilters, readTablePref, reversedRange } from './list-preferences'
 import { ResizeHandle } from './resize-handle'
 import { refreshInbox } from './inbox'
+import { selectBatchPage } from './generation-batch'
 import { FilterEditor } from './list-panels'
 import { workbenchKey } from './workbench'
 import { LogDetails } from './log-details'
@@ -34,7 +35,7 @@ import {
 } from '@opsli/shared'
 import { orgGroup, columns, detail, editFields, listParams, normalizeMenuDraft, payload, users } from './resources'
 import { Fields, Value, Pick, focusInvalid, useUI, useTask, State } from './ui'
-import { Plus, Trash2, ArrowDownToLine, Search, ChevronRight, Upload, Bookmark } from 'lucide-react'
+import { Plus, Trash2, ArrowDownToLine, Search, ChevronRight, Upload, Bookmark, X } from 'lucide-react'
 import { menuIcons } from './icons'
 import { Assignment } from './assignment'
 const Generator = lazy(() => import('./generator'))
@@ -414,6 +415,7 @@ export function Crud({
     [page, turn] = useViewState(viewKey + 'page', 1),
     [size, limit] = useViewState(viewKey + 'size', defaultPageSize),
     [selected, select] = useState<string[]>([]),
+    [picked, pick] = useState<Row[]>(),
     [action, show] = useState<Action>()
   const wide = useWide(),
     active = useActive()
@@ -573,6 +575,32 @@ export function Crud({
         showProgress('')
       }
     })
+  // 进入跨页模式后清空普通勾选，批量删除始终只读当前页的 selected。
+  const batchInspect = isTable && can('select')
+  const batchCreate = batchInspect && can('create')
+  const picking = batchInspect && picked !== undefined
+  const tray = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const el = tray.current
+    if (!picking || !el) return
+    const rect = el.getBoundingClientRect()
+    if (rect.top < 96 || rect.bottom > window.innerHeight) el.scrollIntoView({ block: 'start' })
+  }, [picking])
+  useEffect(() => {
+    pick(undefined)
+  }, [scope, batchInspect])
+  function selectTables(keys: string[]) {
+    if (data.isPlaceholderData) return
+    const result = selectBatchPage(picked ?? [], rows, keys)
+    if (result.error) return notify(result.error)
+    select([])
+    pick(result.tables)
+  }
+  const inspectTables = () => {
+    const tables = picked ?? rows.filter((row) => selected.includes(row.id))
+    if (tables.length < 2 || tables.length > 10) return notify('请选择 2 至 10 张表进行检测')
+    act('批量检测', { tables })
+  }
   const batchGenerate = () => {
     const tables = rows.filter((row) => selected.includes(row.id))
     if (tables.length !== selected.length || tables.length < 2 || tables.length > 10)
@@ -764,9 +792,8 @@ export function Crud({
         <Value field={f} value={row[f.key]} />
       ),
   }))
-  const batchDelete = !r.tree && !r.single && !r.readonly && can('delete')
-  const batchCreate = isTable && can('create') && can('select')
-  const bulk = batchDelete || batchCreate
+  const batchDelete = !picking && !r.tree && !r.single && !r.readonly && can('delete')
+  const bulk = batchDelete || batchInspect
   if (wide) {
     let available = gridWidth - (bulk ? 44 : 0) - (sample.length ? width : 0) - 160
     for (const col of cols) {
@@ -863,6 +890,7 @@ export function Crud({
   const done = () => {
     if (dismiss.current) dismiss.current()
     else show(undefined)
+    if (action?.name === '批量生成' || action?.name === '生成方案') pick(undefined)
     if (action?.name === '批量删除') {
       notify('批量删除请求已处理，共提交 ' + action.row.ids.length + ' 条，请核对刷新后的列表')
       void refreshInbox()
@@ -1006,8 +1034,19 @@ export function Crud({
                     (can('export') || (k === 'system/op-logs' && can('select')))
                       ? [{ label: '导出', disabled: task.busy, run: exportData }]
                       : []),
-                    ...(batchCreate
-                      ? [{ label: '批量生成', disabled: selected.length < 2, run: batchGenerate }]
+                    ...(batchCreate && !picking ? [{ label: '生成方案', run: () => act('生成方案') }] : []),
+                    ...(batchInspect && !picking
+                      ? [
+                          {
+                            label: '跨页选表',
+                            disabled: data.isPlaceholderData,
+                            run: () => selectTables(selected),
+                          },
+                          { label: '批量检测', disabled: selected.length < 2, run: inspectTables },
+                          ...(batchCreate
+                            ? [{ label: '批量生成', disabled: selected.length < 2, run: batchGenerate }]
+                            : []),
+                        ]
                       : []),
                     ...(batchDelete
                       ? [
@@ -1038,10 +1077,25 @@ export function Crud({
               />
               {wide && (
                 <>
-                  {batchCreate && (
-                    <Button disabled={selected.length < 2} onClick={batchGenerate}>
-                      批量生成
-                    </Button>
+                  {batchInspect && !picking && (
+                    <>
+                      <Button link disabled={data.isPlaceholderData} onClick={() => selectTables(selected)}>
+                        跨页选表
+                      </Button>
+                      {batchCreate && (
+                        <Button link onClick={() => act('生成方案')}>
+                          生成方案
+                        </Button>
+                      )}
+                      <Button disabled={selected.length < 2} onClick={inspectTables}>
+                        批量检测
+                      </Button>
+                      {batchCreate && (
+                        <Button disabled={selected.length < 2} onClick={batchGenerate}>
+                          批量生成
+                        </Button>
+                      )}
+                    </>
                   )}
                   {isTable && can('import') && <Button onClick={() => act('导入表')}>导入数据库表</Button>}
                   {r.excel && !r.list && !preset.orgIdGroup && can('import') && (
@@ -1070,6 +1124,50 @@ export function Crud({
             </div>
           }
         >
+          {picking && (
+            <section ref={tray} className="batch-selection" aria-label="跨页选表">
+              <div className="flex">
+                <strong aria-live="polite">已选 {picked.length} / 10 张表</strong>
+                <span>翻页和查询保留选择，不用于批量删除</span>
+                <Button disabled={picked.length < 2} onClick={inspectTables}>
+                  批量检测
+                </Button>
+                {batchCreate && (
+                  <Button
+                    primary
+                    disabled={picked.length < 2}
+                    onClick={() => act('批量生成', { tables: picked })}
+                  >
+                    批量生成
+                  </Button>
+                )}
+                <Button disabled={!picked.length} onClick={() => pick([])}>
+                  清空
+                </Button>
+                <Button link onClick={() => pick(undefined)}>
+                  退出选表
+                </Button>
+              </div>
+              {!!picked.length && (
+                <div className="batch-tables">
+                  {picked.map((t, index) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      title={'移除 ' + t.tableName}
+                      aria-label={'移除 ' + t.tableName}
+                      onClick={() => pick(picked.filter((item) => item.id !== t.id))}
+                    >
+                      <span>
+                        {index + 1}. {t.tableName}
+                      </span>
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
           {progress && (
             <div className="export-progress" role="status">
               <span className="spin" />
@@ -1098,8 +1196,12 @@ export function Crud({
                   rows={treeRows}
                   loading={pending}
                   cols={cols}
-                  selected={selected}
-                  select={bulk ? select : undefined}
+                  selected={
+                    picking
+                      ? picked.filter((t) => rows.some((r) => r.id === t.id)).map((t) => t.id)
+                      : selected
+                  }
+                  select={picking ? selectTables : bulk ? select : undefined}
                 />
               )}
             </div>
@@ -1121,8 +1223,9 @@ export function Crud({
                   select([])
                   turn(p)
                   limit(s)
-                  if (p !== page && gridEl.current && gridEl.current.getBoundingClientRect().top < 96) {
-                    gridEl.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  const anchor = tray.current ?? gridEl.current
+                  if (p !== page && anchor && anchor.getBoundingClientRect().top < 96) {
+                    anchor.scrollIntoView({ behavior: 'smooth', block: 'start' })
                   }
                 }}
               />

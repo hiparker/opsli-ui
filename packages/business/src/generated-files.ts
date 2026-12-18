@@ -1,5 +1,23 @@
 export type Source = { path: string; content: string }
-export type Preview = { stamp: string; fingerprint: string; files: Source[] }
+export type Preview = { stamp: string; fingerprint: string; files: Source[]; changes?: string[] }
+
+const labels = new Map([
+  ['NEW', '新增'],
+  ['CHANGED', '变更'],
+  ['SAME', '相同'],
+] as const)
+export function incremental(preview: Preview) {
+  const { changes, files } = preview
+  if (!changes || changes.length !== files.length) return
+  const status = changes.map((code) => labels.get(code as 'NEW' | 'CHANGED' | 'SAME'))
+  if (status.some((value) => !value)) return
+  return {
+    status,
+    indices: changes.flatMap((code, i) => (code === 'SAME' ? [] : [i])),
+    added: changes.filter((code) => code === 'NEW').length,
+    changed: changes.filter((code) => code === 'CHANGED').length,
+  }
+}
 export type Comparison = { status: '新增' | '相同' | '变更' | '重名' | '无法读取'; original?: string }
 export type Line = { kind: 'same' | 'add' | 'remove'; text: string; before?: number; after?: number }
 

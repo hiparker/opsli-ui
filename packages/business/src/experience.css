@@ -2508,3 +2508,64 @@ body.dark .native {
 body.dark .native::placeholder {
   color: var(--muted-ink);
 }
+
+.batch-selection {
+  scroll-margin-top: 104px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.batch-selection .flex > span {
+  color: var(--sub);
+  font-size: 13px;
+  margin-right: auto;
+}
+.batch-tables {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.batch-tables button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+}
+.batch-tables button:hover,
+.batch-tables button:focus-visible {
+  color: var(--brand);
+  border-color: currentColor;
+}
+.batch-tables span {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.batch-tables svg {
+  flex: none;
+}
+@media (max-width: 600px) {
+  .batch-selection {
+    padding: 10px;
+  }
+  .batch-selection .flex {
+    gap: 6px;
+  }
+  .batch-selection .flex > span {
+    flex-basis: 100%;
+  }
+  .batch-selection .flex > button {
+    font-size: 13px;
+    padding-inline: 5px;
+  }
+}

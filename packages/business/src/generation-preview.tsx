@@ -1,7 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, ChevronUp, Copy, FolderOpen } from 'lucide-react'
 import { notify } from '@opsli/core'
-import { compareRevisions, lineDiff, type Comparison, type Preview, type Source } from './generated-files'
+import {
+  compareRevisions,
+  incremental,
+  lineDiff,
+  type Comparison,
+  type Preview,
+  type Source,
+} from './generated-files'
 import './generation-preview.css'
 
 export function GenerationPreview({
@@ -30,6 +37,7 @@ export function GenerationPreview({
     () => baseline && compareRevisions(baseline, preview.files),
     [baseline, preview.files],
   )
+  const changes = !readOnly && !local ? incremental(preview) : undefined
   const matches = history?.files ?? local
   const changed = matches?.findIndex((item) => item.status === '变更') ?? -1
   const [pos, choose] = useState(Math.max(0, changed))
@@ -83,6 +91,16 @@ export function GenerationPreview({
               .join(' · ')}
           </span>
         )}
+        {!summary && changes && select && compare && (
+          <div className="gp-increment">
+            <button type="button" disabled={busy} onClick={() => select(changes.indices)}>
+              仅选增量
+            </button>
+            <button type="button" disabled={busy} onClick={() => select(files.map((_, i) => i))}>
+              全选
+            </button>
+          </div>
+        )}
         {!summary && !readOnly && compare && (
           <>
             <input
@@ -128,7 +146,7 @@ export function GenerationPreview({
                   )}
                   <button type="button" title={path} aria-current={i === pos} onClick={() => changeFile(i)}>
                     <span>{path.split('/').pop()}</span>
-                    <small>{matches?.[i]?.status ?? path.split('/')[0]}</small>
+                    <small>{matches?.[i]?.status ?? changes?.status[i] ?? path.split('/')[0]}</small>
                   </button>
                 </div>
               ))}
@@ -149,7 +167,10 @@ export function GenerationPreview({
                         ]
                           .filter(Boolean)
                           .join(' · ')
-                      : [path.split('/').pop(), local?.[i]?.status ?? path.split('/')[0]].join(' · ')}
+                      : [
+                          path.split('/').pop(),
+                          local?.[i]?.status ?? changes?.status[i] ?? path.split('/')[0],
+                        ].join(' · ')}
                   </option>
                 ))}
               </select>
@@ -250,9 +271,14 @@ export function GenerationPreview({
               <span>
                 {local
                   ? '默认选新增文件 · − 本地 / + 生成'
-                  : compare
-                    ? '可选上次解压的目录进行对比，源码不上传'
-                    : '每张表至少选择一个文件'}
+                  : changes
+                    ? '同模板历史 · ' +
+                      (changes.indices.length
+                        ? '新增 ' + changes.added + ' · 变更 ' + changes.changed
+                        : '无增量文件')
+                    : compare
+                      ? '可选上次解压的目录进行对比，源码不上传'
+                      : '每张表至少选择一个文件'}
               </span>
             </div>
           )}
