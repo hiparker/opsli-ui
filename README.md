@@ -1,4 +1,4 @@
-# OPSLI 快速开发平台 · 前端工作台 (v3.1.0)
+# OPSLI 快速开发平台 · 前端工作台 (v3.1.1)
 
 [React 双前端启动、部署与模板说明](docs/modern.md) · [功能对照](docs/parity.csv) · [验收记录](docs/verification.md) · [体验规范](docs/experience/README.md)
 
@@ -13,7 +13,13 @@
 
 > OPSLI 是一款低代码快速开发平台，零代码开发，致力于做更简洁、高效、优雅的企业级后台管理系统！
 
-> **OPSLI v3.1.0** 采用全新升级的 **React 18 + TypeScript + Vite 8** Monorepo 架构，提供 **Arco Design 2（`opsli-arco`）** 与 **Ant Design 6（`opsli-antd`）** 两套开箱即用的原生组件库前端，并与后端 **Spring Boot 4.2 + JDK 25** 深度协同。项目保留旧版 `vue-admin-better` 目录以供历史项目平滑兼容。
+> **OPSLI v3.1.1** 采用全新升级的 **React 18 + TypeScript + Vite 8** Monorepo 架构，提供 **Arco Design 2（`opsli-arco`）** 与 **Ant Design 6（`opsli-antd`）** 两套开箱即用的原生组件库前端，并与后端 **Spring Boot 4.2 + JDK 25** 深度协同。项目保留旧版 `vue-admin-better` 目录以供历史项目平滑兼容。
+
+## v3.1.1 代码生成器
+
+Arco Design 和 Ant Design 支持预览生成源码、在浏览器内对比本地目录、按文件选择下载。主表行可打开关联明细，生成历史可查看源码、下载原版或载入参数重新预览。侧栏及折叠后的页脚展示平台版本
+
+从 v3.1.0 升级请先执行后端 `db-file/2.2-springboot3/generator/3.1.1.sql`，再更新全部后端及前端。详见[主子表和生成历史](docs/modern.md#主子表和生成历史)
 
 ## v3.1.0 工作台与消息管理
 
@@ -44,7 +50,7 @@
 
 > 历史 Vue 2 前端保留在 `vue-admin-better/` 目录中，可按原有流程独立维护；新项目推荐直接使用 `opsli-arco` 或 `opsli-antd`。
 
-### 配套后端版本（`opsli-boot` v3.1.0）
+### 配套后端版本（`opsli-boot` v3.1.1）
 
 | 名称 | 版本号 | | 名称 | 版本号 |
 | --- | --- | --- | --- | --- |
