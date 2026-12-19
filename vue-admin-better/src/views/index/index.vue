@@ -214,7 +214,7 @@
               <td>enjoy版本</td>
               <td>5.2.2</td>
               <td>caffeine版本</td>
-              <td>3.3.1</td>
+              <td>3.3.2</td>
             </tr>
           </table>
         </el-card>
@@ -1708,6 +1708,14 @@
           },
           {
             content: "发布3.3.1",
+            timestamp: "2026-12-20",
+          },
+          {
+            content: "React 双前端按菜单授权展示业务测试和汽车信息，个人中心显示角色名称和直接所属组织",
+            timestamp: "2026-12-20",
+          },
+          {
+            content: "发布3.3.2",
             timestamp: "2026-12-20",
           },
         ];

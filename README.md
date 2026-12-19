@@ -1,4 +1,4 @@
-# OPSLI 快速开发平台 · 前端工作台 (v3.3.1)
+# OPSLI 快速开发平台 · 前端工作台 (v3.3.2)
 
 [React 双前端启动、部署与模板说明](docs/modern.md) · [功能对照](docs/parity.csv) · [验收记录](docs/verification.md) · [体验规范](docs/experience/README.md)
 
@@ -13,7 +13,13 @@
 
 > OPSLI 是一款低代码快速开发平台，零代码开发，致力于做更简洁、高效、优雅的企业级后台管理系统！
 
-> **OPSLI v3.3.1** 采用全新升级的 **React 18 + TypeScript + Vite 8** Monorepo 架构，提供 **Arco Design 2（`opsli-arco`）** 与 **Ant Design 6（`opsli-antd`）** 两套开箱即用的原生组件库前端，并与后端 **Spring Boot 4.2 + JDK 25** 深度协同。项目保留旧版 `vue-admin-better` 目录以供历史项目平滑兼容。
+> **OPSLI v3.3.2** 采用全新升级的 **React 18 + TypeScript + Vite 8** Monorepo 架构，提供 **Arco Design 2（`opsli-arco`）** 与 **Ant Design 6（`opsli-antd`）** 两套开箱即用的原生组件库前端，并与后端 **Spring Boot 4.2 + JDK 25** 深度协同。项目保留旧版 `vue-admin-better` 目录以供历史项目平滑兼容。
+
+## v3.3.2 业务菜单与个人中心
+
+两套 React 正式构建按菜单授权加载 `test`、`gentest` 业务页面及生成页面。个人中心通过 `system/user/getProfileNames` 显示当前身份的角色名称和直接所属组织，未分配时显示「未分配」
+
+从 3.3.1 升级无需执行 SQL。先更新全部后端，再更新两套 React 前端。已有菜单授权将生效，请复核测试模块的菜单和操作权限
 
 ## v3.3.1 AI 追问、组合筛选与智能统计
 
@@ -98,7 +104,7 @@ Arco Design 和 Ant Design 支持预览生成源码、在浏览器内对比本�
 
 > 历史 Vue 2 前端保留在 `vue-admin-better/` 目录中，可按原有流程独立维护；新项目推荐直接使用 `opsli-arco` 或 `opsli-antd`。
 
-### 配套后端版本（`opsli-boot` v3.3.1）
+### 配套后端版本（`opsli-boot` v3.3.2）
 
 | 名称 | 版本号 | | 名称 | 版本号 |
 | --- | --- | --- | --- | --- |
