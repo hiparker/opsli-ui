@@ -3598,3 +3598,209 @@ test('平台开发者可选择业务表租户模式，已保存的租户字段�
   await expect(toggle).not.toBeChecked()
   await expect(dialog).toContainText('普通业务表')
 })
+
+test('AI 筛选先预览，编辑后确认，保存复用和取消不再请求模型', async ({ page }, info) => {
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  const queries: URLSearchParams[] = []
+  const calls: unknown[] = []
+  let enabled = true
+  await page.route('**/opsli-boot/**', async (route) => {
+    const req = route.request(),
+      url = new URL(req.url()),
+      p = url.pathname.split('/').pop()!
+    if (p === 'findPage') queries.push(url.searchParams)
+    if (p === 'parse') calls.push(req.postDataJSON())
+    const data: Record<string, unknown> = {
+      unread: 0,
+      getInfo: { ...testUser, perms: ['gentest_carinfo_select'] },
+      findMenuTree: [
+        ...testMenus,
+        { path: '/gentest/carinfo', title: '汽车信息', component: 'views/modules/gentest/carinfo/index' },
+      ],
+      findPage: {
+        total: 1,
+        rows: [{ id: '9', carBrand: url.searchParams.get('carBrand_LIKE') || '只留在列表' }],
+      },
+      capabilities: { enabled, remote: true, version: 3 },
+      parse: { carBrand_LIKE: '星河', produceData_BEGIN: '2026-01-01', produceData_END: '2026-01-31' },
+    }
+    await route.fulfill({ json: { code: 0, data: data[p] } })
+  })
+  const main = await view(page, '/gentest/carinfo')
+  await expect(main.getByText('只留在列表').first()).toBeVisible()
+  const count = queries.length
+  await expect(main.getByText('智能导入', { exact: true })).toHaveCount(0)
+  const open = main.getByRole('button', { name: 'AI 筛选' })
+  await open.click()
+  const dialog = panel(page)
+  await expect(dialog).toContainText('可能计费')
+  await expect(dialog).not.toContainText('只留在列表')
+  const text = '查一月生产的星河汽车'
+  await dialog.getByRole('textbox').fill(text)
+  await dialog.getByText('生成条件').click()
+  await expect(dialog.getByText('品牌（包含）')).toBeVisible()
+  expect(calls).toEqual([{ text, resource: 'gentest/carinfo', version: 3, remote: true }])
+  expect(queries).toHaveLength(count)
+  await dialog.getByPlaceholder('品牌（包含）').fill('星云')
+  await dialog.getByText('上一步').click()
+  await expect(dialog.getByRole('textbox')).toHaveValue(text)
+  await dialog.getByText('返回预览', { exact: true }).click()
+  await expect(dialog.getByPlaceholder('品牌（包含）')).toHaveValue('星云')
+  await dialog.getByLabel('方案名称').fill('一月汽车')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await dialog.getByText('保存并查询').click()
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(() => queries.at(-1)?.get('carBrand_LIKE')).toBe('星云')
+  expect(queries.at(-1)?.get('produceData_END')).toBe('2026-01-31')
+  const saved = await page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith('opsli-filters:'))
+      .map((k) => localStorage.getItem(k))
+      .join(''),
+  )
+  expect(saved).toContain('一月汽车')
+  expect(saved).not.toContain(text)
+  await main.getByRole('button', { name: /^重\s*置$/ }).click()
+  await expect(main.getByText('只留在列表').first()).toBeVisible()
+  await expect(main.getByPlaceholder('品牌', { exact: true })).toHaveValue('')
+  await main.getByText(/常用筛选/).click()
+  await dialog.getByLabel('应用一月汽车').click()
+  await expect(main.getByText('星云', { exact: true }).first()).toBeVisible()
+  await expect(main.getByPlaceholder('品牌', { exact: true })).toHaveValue('星云')
+  await open.click()
+  await expect(dialog).toContainText('可能计费')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(main.getByPlaceholder('品牌', { exact: true })).toHaveValue('星云')
+  expect(calls).toHaveLength(1)
+  const before = queries.length
+  await open.click()
+  await dialog.getByRole('textbox').fill(text)
+  await dialog.getByText('生成条件').click()
+  await expect(dialog.getByText('预览筛选条件')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page
+    .getByRole('button', { name: /^确\s*认$/ })
+    .last()
+    .click()
+  await expect(dialog).toHaveCount(0)
+  await expect(main.getByPlaceholder('品牌', { exact: true })).toHaveValue('星云')
+  expect(queries).toHaveLength(before)
+  enabled = false
+  await open.click()
+  await expect(dialog).toContainText('模型暂不可用')
+  await expect(dialog.getByText('生成条件')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await main.getByPlaceholder('品牌', { exact: true }).fill('银河')
+  await main.getByRole('button', { name: /^查\s*询$/ }).click()
+  await expect(main.getByText('银河', { exact: true }).first()).toBeVisible()
+  expect(calls).toHaveLength(2)
+})
+
+test('智能导入按需匹配、复用方案、预检纠错，取消不写入', async ({ page }, info) => {
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  const calls: string[] = []
+  let invalid = true
+  await page.route('**/opsli-boot/**', async (route) => {
+    const req = route.request(),
+      p = new URL(req.url()).pathname.split('/').pop()!
+    if (req.url().includes('/excel/smart/') && req.method() === 'POST') calls.push(p)
+    const data: Record<string, unknown> = {
+      unread: 0,
+      getInfo: { ...testUser, perms: ['gentest_carinfo_select', 'gentest_carinfo_import'] },
+      findMenuTree: [
+        ...testMenus,
+        { path: '/gentest/carinfo', title: '汽车信息', component: 'views/modules/gentest/carinfo/index' },
+      ],
+      findPage: { total: 0, rows: [] },
+      capabilities: { enabled: true, remote: true, version: 3 },
+      inspect: {
+        headers: ['汽车名称', '车款', '备注'],
+        columns: [
+          { key: 'carName', label: '汽车名称', kind: '文本', required: true },
+          { key: 'carType', label: '车型', kind: '文本', required: true },
+        ],
+      },
+      suggest: { 2: 'carType' },
+      preview: {
+        ticket: invalid ? '' : 'sample',
+        preview: {
+          total: 1,
+          invalidRows: invalid ? 1 : 0,
+          issues: invalid ? [{ row: 4, column: 2, field: '车型', message: '必填项不能为空' }] : [],
+          samples: invalid ? [] : [{ row: 4, values: ['星河', '旅行车'] }],
+        },
+      },
+      confirm: 1,
+    }
+    await route.fulfill({ json: { code: 0, data: data[p] } })
+  })
+  const main = await view(page, '/gentest/carinfo')
+  const dialog = panel(page)
+  const open = async () => main.getByText('智能导入', { exact: true }).click()
+  const action = async (name: string) => dialog.getByRole('button', { name }).click()
+  const load = async () => {
+    await dialog.locator('input[type=file]').setInputFiles({
+      name: '示例.xlsx',
+      mimeType: 'application/octet-stream',
+      buffer: Buffer.from('sample'),
+    })
+    await action('读取表头')
+    await expect(dialog).toContainText('已匹配')
+  }
+  await open()
+  await load()
+  await expect(dialog).toContainText('尚未匹配必填字段「车型」')
+  await expect(dialog).toContainText('可能计费')
+  expect(calls).toEqual(['inspect'])
+  await action('AI 匹配')
+  await expect(dialog).toContainText('已匹配 2 / 3')
+  await dialog.locator('.ant-select,.arco-select').last().click()
+  await page
+    .locator('.ant-select-item-option:visible,.arco-select-option:visible')
+    .filter({ hasText: '忽略此列' })
+    .first()
+    .click()
+  await action('上一步')
+  await action('继续匹配')
+  await expect(dialog).toContainText('已尝试匹配')
+  await expect(dialog).toContainText('忽略此列')
+  await action('保存映射方案')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(dialog).toContainText('已应用本机保存的方案')
+  await expect.poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await action('开始预检')
+  await expect(dialog).toContainText('必填项不能为空')
+  await expect(dialog.getByText(/确认导入/)).toHaveCount(0)
+  const file = page.waitForEvent('download')
+  await action('下载错误报告')
+  expect(readFileSync(await (await file).path(), 'utf8')).toContain('"4","2","车型","必填项不能为空"')
+  await action('重新选择文件')
+  invalid = false
+  await load()
+  await expect(dialog).toContainText('已应用本机保存的方案')
+  await action('开始预检')
+  await expect(dialog).toContainText('旅行车')
+  await page.keyboard.press('Escape')
+  await page
+    .getByRole('button', { name: /^确\s*认$/ })
+    .last()
+    .click()
+  await expect(dialog).toHaveCount(0)
+  expect(calls).toEqual(['inspect', 'suggest', 'preview', 'inspect', 'preview'])
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open()
+  await load()
+  await action('开始预检')
+  await action('确认导入 1 行')
+  await expect(dialog).toHaveCount(0)
+  expect(calls.slice(5)).toEqual(['inspect', 'preview', 'confirm'])
+})
