@@ -11,7 +11,7 @@ import {
 } from 'react'
 import type { Row, Choice, Field } from '@opsli/shared'
 import { report } from '@opsli/api'
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { call, sys } from '@opsli/api'
 import { list, validate } from '@opsli/shared'
 import { LoaderCircle, Inbox, RefreshCw } from 'lucide-react'
@@ -146,8 +146,8 @@ export function useTask() {
   }
   return { busy, run }
 }
-export function useDict(dict?: string) {
-  return useQuery({
+function dictionary(dict?: string) {
+  return {
     queryKey: ['dict', dict],
     enabled: !!dict,
     queryFn: async () =>
@@ -156,6 +156,18 @@ export function useDict(dict?: string) {
         value: String(r.dictValue),
       })),
     staleTime: 300000,
+  }
+}
+export function useDict(dict?: string) {
+  return useQuery(dictionary(dict))
+}
+
+export function useFilterChoices(fields: Field[], enabled: boolean) {
+  const codes = [...new Set(fields.flatMap((f) => (enabled && f.dict ? [f.dict] : [])))]
+  const options = useQueries({ queries: codes.map((code) => dictionary(code)) })
+  return fields.map((field) => {
+    if (!enabled || !field.dict) return field
+    return { ...field, choices: options[codes.indexOf(field.dict)].data ?? [] }
   })
 }
 export function focusInvalid(root?: HTMLElement | null) {
@@ -191,6 +203,16 @@ export function Value({ field, value }: { field: Field; value: unknown }) {
   const { data } = useDict(field.dict)
   const kit = useContext(UI)
   if (value == null || value === '') return <>—</>
+  if (field.alternatives && Array.isArray(value)) {
+    const label = value
+      .map((v) => (field.choices || data)?.find((o) => o.value === v)?.label || v)
+      .join(' 或 ')
+    return (
+      <span className="cell-text" title={label}>
+        {label}
+      </span>
+    )
+  }
   const options = field.choices || data
   const label = !options
     ? String(value)
@@ -222,11 +244,13 @@ export function passwordChecks(val: string) {
   ]
 }
 export function Fields({
+  editGroup,
   fields,
   row,
   set,
   errors = {},
 }: {
+  editGroup?: (key: string) => void
   errors?: Record<string, string>
   fields: Field[]
   row: Row
@@ -287,22 +311,36 @@ export function Fields({
                   </em>
                 )}
               </span>
-              <Input
-                field={f}
-                value={row[f.key]}
-                onChange={(v) => {
-                  dirtyKeys.current.add(f.key)
-                  setLocalErrors((prev) => {
-                    if (!prev[f.key] && !((f.key === 'password' || f.key === 'newPassword') && prev.verifyPassword))
-                      return prev
-                    const next = { ...prev }
-                    delete next[f.key]
-                    if (f.key === 'password' || f.key === 'newPassword') delete next.verifyPassword
-                    return next
-                  })
-                  set({ ...row, [f.key]: v })
-                }}
-              />
+              {editGroup && f.alternatives && Array.isArray(row[f.key]) ? (
+                <button
+                  className="filter-group-trigger"
+                  type="button"
+                  aria-label={'编辑' + f.label + '组合条件'}
+                  onClick={() => editGroup(f.key)}
+                >
+                  <Value field={f} value={row[f.key]} />
+                </button>
+              ) : (
+                <Input
+                  field={f}
+                  value={row[f.key]}
+                  onChange={(v) => {
+                    dirtyKeys.current.add(f.key)
+                    setLocalErrors((prev) => {
+                      if (
+                        !prev[f.key] &&
+                        !((f.key === 'password' || f.key === 'newPassword') && prev.verifyPassword)
+                      )
+                        return prev
+                      const next = { ...prev }
+                      delete next[f.key]
+                      if (f.key === 'password' || f.key === 'newPassword') delete next.verifyPassword
+                      return next
+                    })
+                    set({ ...row, [f.key]: v })
+                  }}
+                />
+              )}
               {checks && (
                 <div className={'pw-meter s' + strength} aria-label="密码强度提示">
                   <div className="pw-bars">

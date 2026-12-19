@@ -187,6 +187,7 @@ export function FilterEditor({
   draft,
   items,
   update,
+  adjust,
   apply,
   close,
 }: {
@@ -194,6 +195,7 @@ export function FilterEditor({
   draft: Row
   items: SavedFilter[]
   update: (items: SavedFilter[]) => void
+  adjust?: (item: SavedFilter) => void
   apply: (values: Row) => void
   close: () => void
 }) {
@@ -281,13 +283,17 @@ export function FilterEditor({
         const summary = valid
           ? fields
               .filter((f) => Object.hasOwn(valid, f.key))
-              .map(
-                (f) =>
+              .map((f) => {
+                const value = valid[f.key]
+                const display = (v: unknown) =>
+                  f.choices?.find((c) => c.value === String(v))?.label.trim() || String(v)
+                return (
                   f.label +
                   ' ' +
-                  (f.choices?.find((c) => c.value === String(valid[f.key]))?.label.trim() || valid[f.key]),
-              )
-              .join(' · ')
+                  (Array.isArray(value) ? '(' + value.map(display).join(' 或 ') + ')' : display(value))
+                )
+              })
+              .join(fields.some((f) => f.alternatives) ? ' 且 ' : ' · ')
           : '条件已失效，请更新或删除'
         return (
           <div className="pref-row" key={name}>
@@ -307,6 +313,17 @@ export function FilterEditor({
               <b>{name}</b>
               <small>{summary}</small>
             </button>
+            {adjust && (
+              <button
+                type="button"
+                aria-label={'调整' + name}
+                title="调整条件后查询"
+                disabled={!valid || !!editing || !!input}
+                onClick={() => valid && adjust({ name, values: valid })}
+              >
+                调整
+              </button>
+            )}
             <button
               type="button"
               aria-label={'更新' + name}

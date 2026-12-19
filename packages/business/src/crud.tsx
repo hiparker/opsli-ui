@@ -2,6 +2,7 @@ import { arrange, persist, readFilters, readTablePref, reversedRange } from './l
 import { ResizeHandle } from './resize-handle'
 import { refreshInbox } from './inbox'
 import { selectBatchPage } from './generation-batch'
+import { ListStatistics } from './list-statistics'
 import { AiFilter } from './ai-filter'
 import { FilterEditor } from './list-panels'
 import { workbenchKey } from './workbench'
@@ -34,11 +35,21 @@ import {
   type Page,
   type Field,
 } from '@opsli/shared'
-import { orgGroup, columns, detail, editFields, listParams, normalizeMenuDraft, payload, users } from './resources'
-import { Fields, Value, Pick, focusInvalid, useUI, useTask, State } from './ui'
+import {
+  orgGroup,
+  columns,
+  detail,
+  editFields,
+  listParams,
+  normalizeMenuDraft,
+  payload,
+  users,
+} from './resources'
+import { Fields, Value, Pick, useFilterChoices, focusInvalid, useUI, useTask, State } from './ui'
 import {
   Plus,
   Trash2,
+  ChartColumn,
   ArrowDownToLine,
   Search,
   Sparkles,
@@ -477,12 +488,21 @@ export function Crud({
     readTablePref(prefKey, 'opsli-table-pref:' + edition + ':' + r.path),
   )
   const [plans, setPlans] = useState(() => readFilters(filterKey))
-  const [converting, convert] = useState(false)
+  const [converting, convert] = useState<'ai' | 'manual'>()
+  const [startField, focusFilter] = useState('')
+  const [editingPlan, choosePlan] = useState<(typeof plans)[number]>()
+  function combine(key = '', plan?: (typeof plans)[number]) {
+    choosePlan(plan)
+    focusFilter(key)
+    convert('manual')
+  }
+  const [undo, setUndo] = useState<{ scope: string; values: Row; page: number }>()
   function savePlans(next: typeof plans) {
     setPlans(next)
     if (!persist(filterKey, next)) notify('浏览器存储不可用，筛选方案仅本次有效', true)
   }
   const [managing, manage] = useState(false)
+  const [statistics, showStatistics] = useState(false)
   const [progress, showProgress] = useState('')
   function configure(next: typeof pref) {
     setPref(next)
@@ -642,8 +662,9 @@ export function Crud({
   const paged = !r.tree
   const toggleEnabled = (isUser || k === 'system/tenant') && can('enable')
   const hasTree = showOrganizations && orgs.data && wide
-  function apply(values: Row) {
-    turn(1)
+  function apply(values: Row, targetPage = 1) {
+    setUndo(undefined)
+    turn(targetPage)
     select([])
     search(values)
   }
@@ -948,7 +969,7 @@ export function Crud({
       width,
       render: (row: Row) => <Actions items={commands(row)} compact={compact} />,
     })
-  const fs = filters(r.fields)
+  const fs = filters(r.fields, r.aiFilter)
   if (k === 'system/tenant') fs.unshift({ key: 'id_EQ', label: '租户编号', required: false })
   if (isUser || k === 'system/tenant')
     fs.splice(2, 0, {
@@ -960,7 +981,10 @@ export function Crud({
       ],
       required: false,
     })
-  const planFields: Field[] = r.tree ? [{ key: 'keyword', label: '节点' }] : [...fs]
+  const planFields = useFilterChoices(
+    r.tree ? [{ key: 'keyword', label: '节点' }] : fs,
+    managing && !!r.aiFilter?.length,
+  )
   if (showOrganizations && orgs.data) {
     const nodes = flatten(list(orgs.data))
     const organization: Field = {
@@ -976,7 +1000,7 @@ export function Crud({
     planFields.unshift(organization)
     if (!wide) fs.unshift(organization)
   }
-  function applyPlan(values: Row) {
+  function applyPlan(values: Row, targetPage = 1) {
     warn('')
     if (r.tree) {
       find(String(values.keyword))
@@ -984,10 +1008,22 @@ export function Crud({
     }
     change(values)
     expand(fs.slice(wide ? 3 : 2).some((f) => Object.hasOwn(values, f.key)))
-    apply(values)
+    apply(values, targetPage)
   }
-  const smartImport = r.excel && r.smartImport && !r.list && !r.ownerField && !preset.orgIdGroup && can('import')
+  const smartImport =
+    r.excel && r.smartImport && !r.list && !r.ownerField && !preset.orgIdGroup && can('import')
   const canConvert = !!r.aiFilter?.length && !r.ownerField && !r.tree && can('select')
+  const dimensions = canConvert && !r.list
+    ? r.fields.filter((field) => field.filter && r.aiFilter?.includes(field.key))
+    : []
+  useEffect(() => {
+    if (!active || !canConvert) {
+      showStatistics(false)
+      convert(undefined)
+      choosePlan(undefined)
+      setUndo(undefined)
+    }
+  }, [active, canConvert])
   const filterButton = (
     <button className="query-more pref-trigger" type="button" onClick={() => manage(true)}>
       <Bookmark size={14} />
@@ -1065,11 +1101,21 @@ export function Crud({
                       {searchError}
                     </p>
                   ))}
-                <Fields fields={fs.slice(0, wide ? 3 : 2)} row={draft} set={change} />
+                <Fields
+                  editGroup={(key) => combine(key)}
+                  fields={fs.slice(0, wide ? 3 : 2)}
+                  row={draft}
+                  set={change}
+                />
                 {fs.length > (wide ? 3 : 2) && (
                   <div className="extra-query" data-open={more}>
                     <div aria-hidden={!more}>
-                      <Fields fields={fs.slice(wide ? 3 : 2)} row={draft} set={change} />
+                      <Fields
+                        editGroup={(key) => combine(key)}
+                        fields={fs.slice(wide ? 3 : 2)}
+                        row={draft}
+                        set={change}
+                      />
                     </div>
                   </div>
                 )}
@@ -1080,9 +1126,20 @@ export function Crud({
                   </Button>
                   <Button onClick={resetFilters}>重置</Button>
                   {canConvert && (
-                    <button className="query-more pref-trigger" type="button" onClick={() => convert(true)}>
+                    <button className="query-more pref-trigger" type="button" onClick={() => convert('ai')}>
                       <Sparkles size={14} />
                       AI 筛选
+                    </button>
+                  )}
+                  {canConvert && fs.some((f) => f.alternatives) && (
+                    <button className="query-more pref-trigger" type="button" onClick={() => combine()}>
+                      组合筛选
+                    </button>
+                  )}
+                  {dimensions.length > 0 && (
+                    <button className="query-more pref-trigger" type="button" onClick={() => showStatistics(true)}>
+                      <ChartColumn size={14} />
+                      智能统计
                     </button>
                   )}
                   {filterButton}
@@ -1367,14 +1424,50 @@ export function Crud({
           )}
         </ListPage>
       </div>
-      {converting && canConvert && (
+      {active && statistics && dimensions.length > 0 && (
+        <ListStatistics
+          key={scope}
+          scope={scope}
+          path={k}
+          params={params}
+          dimensions={dimensions}
+          conditions={fs.filter((f) => filter[f.key] != null && filter[f.key] !== '')}
+          shown={shown}
+          close={() => showStatistics(false)}
+        />
+      )}
+      {active && converting && canConvert && (
         <AiFilter
+          key={scope}
           resource={r}
+          manual={converting === 'manual' ? (editingPlan?.values ?? draft) : undefined}
+          editingName={converting === 'manual' ? editingPlan?.name : undefined}
+          startField={converting === 'manual' ? startField : ''}
+          applied={filter}
+          undo={
+            undo && undo.scope === scope
+              ? () => {
+                  applyPlan(undo.values, undo.page)
+                  convert(undefined)
+                }
+              : undefined
+          }
           items={plans}
-          close={() => convert(false)}
+          close={() => {
+            choosePlan(undefined)
+            convert(undefined)
+          }}
           apply={(values, name) => {
-            if (name) savePlans([{ name, values }, ...plans])
+            if (name) {
+              const updating = converting === 'manual' && editingPlan?.name === name
+              savePlans(
+                updating
+                  ? plans.map((item) => (item.name === name ? { name, values } : item))
+                  : [{ name, values }, ...plans],
+              )
+            }
             applyPlan(values)
+            setUndo({ scope, values: filter, page })
           }}
         />
       )}
@@ -1385,6 +1478,14 @@ export function Crud({
           items={plans}
           close={() => manage(false)}
           update={savePlans}
+          adjust={
+            canConvert
+              ? (plan) => {
+                  manage(false)
+                  combine('', plan)
+                }
+              : undefined
+          }
           apply={applyPlan}
         />
       )}
