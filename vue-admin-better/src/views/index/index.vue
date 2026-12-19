@@ -1694,6 +1694,14 @@
             content: "发布3.2.2",
             timestamp: "2026-12-19",
           },
+          {
+            content: "React 双前端支持 AI 筛选、常用查询保存和 Excel 智能导入，可调整表头映射、预检数据并下载错误报告",
+            timestamp: "2026-12-19",
+          },
+          {
+            content: "发布3.3.0",
+            timestamp: "2026-12-19",
+          },
         ];
         data.map((item, index) => {
           if (index === data.length - 1) {
