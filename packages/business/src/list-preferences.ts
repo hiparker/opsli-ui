@@ -75,11 +75,33 @@ export function reversedRange(fields: Field[], values: Row) {
   })
 }
 
+export const maxAlternatives = 8
+
+export function groupIssue(field: Field, values: unknown[]) {
+  if (!field.alternatives || values.length < 2 || values.length > maxAlternatives)
+    return '仅文本、字典和数字等值条件支持 2 至 8 个选项'
+  if (values.some((v) => typeof v !== 'string' || !v.trim() || v.length > 128 || /[\p{Cc}]/u.test(v)))
+    return '请填写各项或移除空值，每项最多 128 字'
+  if (field.kind === 'number' && values.some((v) => !/^-?\d{1,18}(\.\d{1,8})?$/.test(String(v))))
+    return '请填写有效数字'
+  if (new Set(values).size !== values.length) return '请移除重复的选项'
+  if (field.filter === 'LIKE' && values.some((v) => /[%_\\]/.test(String(v)))) return '包含条件不支持通配符'
+  if (field.choices && values.some((v) => !field.choices!.some((c) => c.value === v)))
+    return '字典选项已失效'
+  return ''
+}
+
 // Only persist explicit form controls. Never replay paging, sort, parent scope or arbitrary query keys.
 export function snapshot(fields: Field[], draft: Row) {
   const values: Row = {}
-  for (const { key, choices } of fields) {
+  for (const field of fields) {
+    const { key, choices } = field
     const v = draft[key]
+    if (Array.isArray(v)) {
+      if (groupIssue(field, v)) return null
+      values[key] = [...v]
+      continue
+    }
     if (v == null || v === '' || (key === 'orgIdGroup' && v === 'org_all')) continue
     if (typeof v !== 'string' && typeof v !== 'number') return null
     if (choices && !choices.some((c) => c.value === String(v))) return null

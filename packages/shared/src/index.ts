@@ -43,6 +43,7 @@ export type Field = {
   maxNum?: number
   rule?: FieldRule
   filter?: string
+  alternatives?: boolean
   width?: number
   priority?: number
   group?: string
@@ -129,7 +130,10 @@ export function validate(fields: Field[], row: Row) {
     if (f.max && new TextEncoder().encode(v).length > f.max) return f.label + '长度超出限制'
     if (f.kind === 'email' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return '邮箱格式不正确'
     if (f.kind === 'mobile' && !/^1\d{10}$/.test(v)) return '手机号格式不正确'
-    if (f.kind === 'number' && !Number.isFinite(Number(v))) return f.label + '应为数字'
+    if (f.kind === 'number') {
+      const options = f.alternatives && Array.isArray(row[f.key]) ? row[f.key] : [v]
+      if (options.some((option: unknown) => !Number.isFinite(Number(option)))) return f.label + '应为数字'
+    }
     if (f.rule) {
       const [pattern, msg] = ruleChecks[f.rule]
       if (!pattern.test(v)) return f.label + msg
@@ -156,7 +160,7 @@ export function validateAll(fields: Field[], row: Row): Record<string, string> {
   }
   return result
 }
-export function filters(fields: Field[]): Field[] {
+export function filters(fields: Field[], allowed?: string[]): Field[] {
   return fields.flatMap((f) => {
     if (!f.filter) return []
     const base: Field = {
@@ -164,6 +168,13 @@ export function filters(fields: Field[]): Field[] {
       label: f.label,
       ...(f.kind && f.kind !== 'textarea' && f.kind !== 'password' ? { kind: f.kind } : {}),
       filter: f.filter,
+      ...(allowed?.includes(f.key) &&
+      (f.filter === 'LIKE' || f.filter === 'EQ') &&
+      (!f.kind ||
+        ['text', 'textarea'].includes(f.kind) ||
+        (f.filter === 'EQ' && (f.kind === 'select' || f.kind === 'number' || !!f.dict)))
+        ? { alternatives: true }
+        : {}),
       ...(f.choices ? { choices: f.choices } : {}),
       ...(f.dict ? { dict: f.dict } : {}),
       readonly: false,

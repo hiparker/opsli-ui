@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { arrange, persist, readFilters, readTablePref, restore, snapshot } from './list-preferences'
+import { filters, validate } from '@opsli/shared'
 import { matchEntries } from './workbench'
 
 afterEach(() => {
@@ -108,4 +109,66 @@ it('数值区间按数值校验，保留零，拒绝已失效的参数', () => {
   expect(restore(fields, range)).toEqual(range)
   expect(restore(fields, { amount_BEGIN: 0, amount_END: -1 })).toBeNull()
   expect(restore(fields, { ...range, tenantId_EQ: '1' })).toBeNull()
+})
+
+it('组合方案兼容单值并逐项验证可选字典、数量上限和字段权限', () => {
+  const fields = [
+    { key: 'name_LIKE', label: '客户', filter: 'LIKE', alternatives: true },
+    {
+      key: 'state_EQ',
+      label: '状态',
+      filter: 'EQ',
+      alternatives: true,
+      choices: [
+        { value: '0', label: '禁用' },
+        { value: '1', label: '启用' },
+      ],
+    },
+    { key: 'issued_BEGIN', label: '开票日期从', filter: 'RANGE' },
+  ]
+  const group = { name_LIKE: ['甲,乙', '丙'], state_EQ: ['0', '1'] }
+  expect(restore(fields, group)).toEqual(group)
+  expect(restore(fields, { state_EQ: '0' })).toEqual({ state_EQ: '0' })
+  expect(restore(fields, { name_LIKE: '甲,乙' })).toEqual({ name_LIKE: '甲,乙' })
+  expect(restore(fields, { state_EQ: ['0', '2'] })).toBeNull()
+  expect(restore(fields, { issued_BEGIN: ['2026-01-01', '2026-01-02'] })).toBeNull()
+  expect(
+    restore(
+      fields.map((f) => ({ ...f, alternatives: false })),
+      group,
+    ),
+  ).toBeNull()
+  expect(restore(fields.slice(1), group)).toBeNull()
+  for (const invalid of [
+    [],
+    ['甲'],
+    ['甲', '甲'],
+    ['甲', ' '],
+    ['%', '乙'],
+    ['甲', null],
+    [['甲'], '乙'],
+    ['甲', 'a'.repeat(129)],
+    Array.from({ length: 9 }, (_, i) => String(i)),
+  ])
+    expect(restore(fields, { name_LIKE: invalid })).toBeNull()
+})
+
+it('数字等值支持多个值，范围、日期和未开放字段保持单值', () => {
+  const fields = filters(
+    [
+      { key: 'price', label: '价格', kind: 'number', filter: 'EQ' },
+      { key: 'qty', label: '数量', kind: 'number', filter: 'RANGE' },
+      { key: 'day', label: '日期', kind: 'date', filter: 'EQ' },
+      { key: 'state', label: '状态', kind: 'select', dict: 'states', filter: 'EQ' },
+      { key: 'code', label: '编号', filter: 'LIKE' },
+    ],
+    ['price', 'qty', 'day', 'state'],
+  )
+  const values = { price_EQ: ['0', '5.95'], state_EQ: ['0', '1'], qty_BEGIN: '1' }
+  expect(restore(fields, values)).toEqual(values)
+  expect(validate(fields, values)).toBe('')
+  for (const key of ['qty_BEGIN', 'qty_END', 'day_EQ', 'code_LIKE'])
+    expect(restore(fields, { [key]: ['1', '2'] })).toBeNull()
+  expect(restore(fields, { price_EQ: ['1', '2e6'] })).toBeNull()
+  expect(validate(fields, { price_EQ: ['1', '无效'] })).toContain('数字')
 })
