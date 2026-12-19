@@ -1,16 +1,9 @@
-.step-footer,
 .wizard-tools,
 .wizard-pager {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-}
-.step-footer button:first-child {
-  margin-right: auto;
-}
-.step-footer button {
-  white-space: nowrap;
 }
 .wizard-steps {
   margin: 0 auto 20px;
@@ -208,12 +201,6 @@
   }
   .wizard-steps {
     margin-bottom: 14px;
-  }
-  .step-footer {
-    gap: 6px;
-  }
-  .step-footer button {
-    padding-inline: 10px !important;
   }
 }
 

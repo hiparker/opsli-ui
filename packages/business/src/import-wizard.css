@@ -1,0 +1,88 @@
+.import-wizard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.import-wizard .excel-picker {
+  margin: 0;
+}
+.import-wizard p,
+.import-pages {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+.import-toolbar,
+.import-pages {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.import-toolbar strong {
+  margin-right: auto;
+}
+.import-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.5fr);
+  align-items: center;
+  gap: 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.import-pair > * {
+  min-width: 0;
+}
+.import-pair > span,
+.import-review td,
+.import-review th {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.import-pair svg {
+  color: var(--sub);
+}
+.import-review {
+  overflow-x: auto;
+  border-block: 1px solid var(--line);
+}
+.import-review table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.import-review td,
+.import-review th {
+  font-size: 13px;
+  padding: 10px;
+  max-width: 280px;
+}
+.import-review th {
+  background: var(--surface-subtle);
+  font-weight: 500;
+}
+.import-review tr + tr {
+  border-top: 1px solid var(--line);
+}
+.import-review td:first-child {
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 560px) {
+  .import-wizard {
+    gap: 10px;
+  }
+  .import-toolbar strong {
+    width: 100%;
+  }
+  .import-pair {
+    gap: 6px;
+  }
+  .import-wizard :is(.arco-steps-item-title, .ant-steps-item-title) {
+    font-size: 12px !important;
+  }
+}

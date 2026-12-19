@@ -227,7 +227,13 @@ export const resources: Record<string, Resource> = {
           '汽车信息',
           'carinfo',
           'carName!:汽车名称::EQ carType!:车型::LIKE carBrand:品牌::LIKE produceData!:生产日期:date:RANGE izUsable!:可用:bool:EQ',
-          { ...genCommon, path: 'gentest/carinfo', permission: 'gentest_carinfo' },
+          {
+            ...genCommon,
+            smartImport: true,
+            aiFilter: ['carName', 'carType', 'carBrand', 'produceData'],
+            path: 'gentest/carinfo',
+            permission: 'gentest_carinfo',
+          },
         ),
       }
     : {}),

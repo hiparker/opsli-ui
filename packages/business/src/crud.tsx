@@ -2,6 +2,7 @@ import { arrange, persist, readFilters, readTablePref, reversedRange } from './l
 import { ResizeHandle } from './resize-handle'
 import { refreshInbox } from './inbox'
 import { selectBatchPage } from './generation-batch'
+import { AiFilter } from './ai-filter'
 import { FilterEditor } from './list-panels'
 import { workbenchKey } from './workbench'
 import { LogDetails } from './log-details'
@@ -35,9 +36,20 @@ import {
 } from '@opsli/shared'
 import { orgGroup, columns, detail, editFields, listParams, normalizeMenuDraft, payload, users } from './resources'
 import { Fields, Value, Pick, focusInvalid, useUI, useTask, State } from './ui'
-import { Plus, Trash2, ArrowDownToLine, Search, ChevronRight, Upload, Bookmark, X } from 'lucide-react'
+import {
+  Plus,
+  Trash2,
+  ArrowDownToLine,
+  Search,
+  Sparkles,
+  ChevronRight,
+  Upload,
+  Bookmark,
+  X,
+} from 'lucide-react'
 import { menuIcons } from './icons'
 import { Assignment } from './assignment'
+const ImportWizard = lazy(() => import('./import-wizard'))
 const Generator = lazy(() => import('./generator'))
 export type Action = { name: string; row: Row }
 export type EditorProps = Action & { close: () => void; done: () => void; resource: Resource }
@@ -316,6 +328,12 @@ function Dialog(p: EditorProps) {
         />
       </Panel>
     )
+  if (name === '智能导入' && r.smartImport && !r.ownerField)
+    return (
+      <Suspense fallback={null}>
+        <ImportWizard resource={r} close={close} done={done} />
+      </Suspense>
+    )
   if (name === '导入')
     return (
       <Panel
@@ -459,6 +477,11 @@ export function Crud({
     readTablePref(prefKey, 'opsli-table-pref:' + edition + ':' + r.path),
   )
   const [plans, setPlans] = useState(() => readFilters(filterKey))
+  const [converting, convert] = useState(false)
+  function savePlans(next: typeof plans) {
+    setPlans(next)
+    if (!persist(filterKey, next)) notify('浏览器存储不可用，筛选方案仅本次有效', true)
+  }
   const [managing, manage] = useState(false)
   const [progress, showProgress] = useState('')
   function configure(next: typeof pref) {
@@ -953,6 +976,18 @@ export function Crud({
     planFields.unshift(organization)
     if (!wide) fs.unshift(organization)
   }
+  function applyPlan(values: Row) {
+    warn('')
+    if (r.tree) {
+      find(String(values.keyword))
+      return
+    }
+    change(values)
+    expand(fs.slice(wide ? 3 : 2).some((f) => Object.hasOwn(values, f.key)))
+    apply(values)
+  }
+  const smartImport = r.excel && r.smartImport && !r.list && !r.ownerField && !preset.orgIdGroup && can('import')
+  const canConvert = !!r.aiFilter?.length && !r.ownerField && !r.tree && can('select')
   const filterButton = (
     <button className="query-more pref-trigger" type="button" onClick={() => manage(true)}>
       <Bookmark size={14} />
@@ -1044,6 +1079,12 @@ export function Crud({
                     查询
                   </Button>
                   <Button onClick={resetFilters}>重置</Button>
+                  {canConvert && (
+                    <button className="query-more pref-trigger" type="button" onClick={() => convert(true)}>
+                      <Sparkles size={14} />
+                      AI 筛选
+                    </button>
+                  )}
                   {filterButton}
                   {fs.length > (wide ? 3 : 2) && (
                     <button
@@ -1098,6 +1139,7 @@ export function Crud({
                     ...(isTable && can('import')
                       ? [{ label: '导入数据库表', run: () => act('导入表') }]
                       : []),
+                    ...(smartImport ? [{ label: '智能导入', run: () => act('智能导入') }] : []),
                     ...(r.excel && !r.list && !preset.orgIdGroup && can('import')
                       ? [{ label: '导入', run: () => act('导入') }]
                       : []),
@@ -1179,6 +1221,12 @@ export function Crud({
                     </>
                   )}
                   {isTable && can('import') && <Button onClick={() => act('导入表')}>导入数据库表</Button>}
+                  {smartImport && (
+                    <Button onClick={() => act('智能导入')}>
+                      <Sparkles size={14} />
+                      智能导入
+                    </Button>
+                  )}
                   {r.excel && !r.list && !preset.orgIdGroup && can('import') && (
                     <Button onClick={() => act('导入')}>
                       <Upload size={14} />
@@ -1319,26 +1367,25 @@ export function Crud({
           )}
         </ListPage>
       </div>
+      {converting && canConvert && (
+        <AiFilter
+          resource={r}
+          items={plans}
+          close={() => convert(false)}
+          apply={(values, name) => {
+            if (name) savePlans([{ name, values }, ...plans])
+            applyPlan(values)
+          }}
+        />
+      )}
       {managing && (
         <FilterEditor
           fields={planFields}
           draft={r.tree ? { keyword: local } : draft}
           items={plans}
           close={() => manage(false)}
-          update={(next) => {
-            setPlans(next)
-            if (!persist(filterKey, next)) notify('浏览器存储不可用，筛选方案仅本次有效', true)
-          }}
-          apply={(values) => {
-            warn('')
-            if (r.tree) {
-              find(String(values.keyword))
-              return
-            }
-            change(values)
-            expand(fs.slice(wide ? 3 : 2).some((f) => Object.hasOwn(values, f.key)))
-            apply(values)
-          }}
+          update={savePlans}
+          apply={applyPlan}
         />
       )}
       {action && (
