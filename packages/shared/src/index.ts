@@ -53,6 +53,8 @@ export type Field = {
   hint?: string
 }
 export interface Resource {
+  aiFilter?: string[]
+  smartImport?: boolean
   detail?: Resource
   ownerField?: string
   ownerId?: string

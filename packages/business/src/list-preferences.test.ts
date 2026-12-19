@@ -101,3 +101,11 @@ it('列宽清除错误值并限制范围，左侧固定最多两列，保留其�
   expect(pref.frozen).toEqual(['email', 'code'])
   expect(arrange(fields, pref).ordered.map((f) => f.key)).toEqual(['email', 'code', 'name'])
 })
+
+it('数值区间按数值校验，保留零，拒绝已失效的参数', () => {
+  const fields = ['amount_BEGIN', 'amount_END'].map((key) => ({ key, label: '金额', kind: 'number' }))
+  const range = { amount_BEGIN: '2', amount_END: '10' }
+  expect(restore(fields, range)).toEqual(range)
+  expect(restore(fields, { amount_BEGIN: 0, amount_END: -1 })).toBeNull()
+  expect(restore(fields, { ...range, tenantId_EQ: '1' })).toBeNull()
+})

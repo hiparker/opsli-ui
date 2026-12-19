@@ -66,10 +66,12 @@ export function arrange(fields: Field[], layout: Layout, pinned?: string) {
 }
 
 export function reversedRange(fields: Field[], values: Row) {
-  return fields.some(({ key }) => {
+  return fields.some(({ key, kind }) => {
     if (!key.endsWith('_BEGIN')) return false
     const end = values[key.replace(/_BEGIN$/, '_END')]
-    return !!(values[key] && end && values[key] > end)
+    const begin = values[key]
+    if (begin == null || begin === '' || end == null || end === '') return false
+    return kind === 'number' ? Number(begin) > Number(end) : begin > end
   })
 }
 

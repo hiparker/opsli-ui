@@ -27,7 +27,7 @@ type RecordRow = {
   time: string
   operator: string
   model: string
-  purpose: 'TEST' | 'DESIGN'
+  purpose: 'TEST' | 'DESIGN' | 'FILTER' | 'IMPORT'
   outcome: string
   elapsedMs: number | null
   promptTokens: number | null
@@ -516,7 +516,15 @@ function Calls({ epoch }: { epoch: number }) {
                     <td>{row.time}</td>
                     <td data-name="操作人 ID">{row.operator}</td>
                     <td data-name="模型">{row.model}</td>
-                    <td>{row.purpose === 'TEST' ? '连接测试' : '业务设计'}</td>
+                    <td>
+                      {row.purpose === 'TEST'
+                        ? '连接测试'
+                        : row.purpose === 'FILTER'
+                          ? 'AI 筛选'
+                          : row.purpose === 'IMPORT'
+                            ? '智能导入'
+                            : '业务设计'}
+                    </td>
                     <td className={['SUCCESS', 'PENDING'].includes(row.outcome) ? '' : 'danger-text'}>
                       {results[row.outcome] ?? '未知结果'}
                     </td>

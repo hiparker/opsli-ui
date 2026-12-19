@@ -428,3 +428,30 @@ body.dark .pref-bar > button {
     gap: 0;
   }
 }
+
+.ai-filter {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.ai-filter textarea.native {
+  width: 100%;
+  min-height: 104px;
+  padding: 10px 12px;
+  resize: vertical;
+  line-height: 1.65;
+}
+.ai-filter .pref-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ai-filter .pref-bar,
+.ai-filter .pref-name {
+  flex-wrap: wrap;
+}
+.ai-filter .pref-name input {
+  flex: 1 1 200px;
+}
+.ai-filter .pref-pages button {
+  padding: 0 6px;
+}
