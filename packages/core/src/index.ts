@@ -49,8 +49,7 @@ export function componentKey(s = '') {
     .replace(/\.(vue|tsx)$/, '')
     .replace(/\/{2,}/g, '/')
 }
-export const devOnly = (s: string) =>
-  /^(vab|mall|register|modules\/(gentest|test))(\/|$)/.test(componentKey(s))
+export const devOnly = (s: string) => /^(vab|mall|register)(\/|$)/.test(componentKey(s))
 export type Route = {
   path: string
   label: string
@@ -70,7 +69,7 @@ export function routes(input: Menu[], dev: boolean, parent = '', platform = true
     const path = external
       ? m.path
       : ((m.path.startsWith('/') ? '' : parent + '/') + m.path).replace(/\/{2,}/g, '/')
-    if (!dev && /^\/(?:deve\/(?:mall|vab)|examples|gentest|register)(?:\/|$)/.test(path)) return []
+    if (!dev && /^\/(?:deve\/(?:mall|vab)|examples|register)(?:\/|$)/.test(path)) return []
     const children = routes(m.children || [], dev, path, platform)
     if (!children.length && !external && ['Layout', 'EmptyLayout', ''].includes(key)) return []
     return [

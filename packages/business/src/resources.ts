@@ -210,33 +210,29 @@ export const resources: Record<string, Resource> = {
       defaults: { tableType: '0' },
     },
   ),
-  ...(import.meta.env.DEV
-    ? {
-        test: resource('业务测试', 'test', 'name!:名称::LIKE type!:类型:@test_type:EQ' + meta, {
-          ...genCommon,
-          path: 'test',
-          permission: 'gentest_test',
-        }),
-        'gentest/user': resource(
-          '示例用户',
-          'user',
-          'name!:姓名::LIKE money:金额:number:RANGE age:年龄:number birth:生日:date:RANGE izUsable!:可用:bool:EQ',
-          { ...genCommon, path: 'gentest/user', permission: 'gentest_user' },
-        ),
-        'gentest/carinfo': resource(
-          '汽车信息',
-          'carinfo',
-          'carName!:汽车名称::EQ carType!:车型::LIKE carBrand:品牌::LIKE produceData!:生产日期:date:RANGE izUsable!:可用:bool:EQ',
-          {
-            ...genCommon,
-            smartImport: true,
-            aiFilter: ['carName', 'carType', 'carBrand', 'produceData'],
-            path: 'gentest/carinfo',
-            permission: 'gentest_carinfo',
-          },
-        ),
-      }
-    : {}),
+  test: resource('业务测试', 'test', 'name!:名称::LIKE type!:类型:@test_type:EQ' + meta, {
+    ...genCommon,
+    path: 'test',
+    permission: 'gentest_test',
+  }),
+  'gentest/user': resource(
+    '示例用户',
+    'user',
+    'name!:姓名::LIKE money:金额:number:RANGE age:年龄:number birth:生日:date:RANGE izUsable!:可用:bool:EQ',
+    { ...genCommon, path: 'gentest/user', permission: 'gentest_user' },
+  ),
+  'gentest/carinfo': resource(
+    '汽车信息',
+    'carinfo',
+    'carName!:汽车名称::EQ carType!:车型::LIKE carBrand:品牌::LIKE produceData!:生产日期:date:RANGE izUsable!:可用:bool:EQ',
+    {
+      ...genCommon,
+      smartImport: true,
+      aiFilter: ['carName', 'carType', 'carBrand', 'produceData'],
+      path: 'gentest/carinfo',
+      permission: 'gentest_carinfo',
+    },
+  ),
 }
 const more = parseFields(
   'enable:启用:bool username:用户 roleNames:所属角色 loginIp:登录地址 id:编号 createTime:创建时间 updateTime:修改时间',

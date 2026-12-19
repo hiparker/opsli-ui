@@ -107,6 +107,29 @@ describe('身份和菜单', () => {
     expect(resources[lookup(prod[0].key)].title).toBe('角色管理')
     expect(resources[lookup('modules/generator/table/index')].title).toBe('代码生成器')
   })
+  it.each([true, false])('正式构建按授权保留 test 和 gentest，不自动添加菜单（平台身份 %s）', (platform) => {
+    const children = [
+      { path: 'test', component: 'views/modules/test/index' },
+      { path: 'user', component: 'views/modules/gentest/user/index' },
+      { path: 'carinfo', component: 'views/modules/gentest/carinfo/index' },
+    ]
+    const menu = { path: '/gentest', component: 'Layout', children }
+    const tree = [
+      menu,
+      { path: '/deve/mall', component: 'views/mall/index' },
+      { path: '/register', component: 'register' },
+      { path: '/examples', component: 'views/vab/index' },
+    ]
+    const pages = leaves(routes(tree, false, '', platform))
+    expect(pages.map((p) => p.path)).toEqual(['/gentest/test', '/gentest/user', '/gentest/carinfo'])
+    expect(pages.map((p) => resources[lookup(p.key)].permission)).toEqual([
+      'gentest_test',
+      'gentest_user',
+      'gentest_carinfo',
+    ])
+    expect(routes([{ ...menu, children: [] }], false, '', platform)).toEqual([])
+    expect(leaves(routes([{ ...menu, children: [children[2]] }], false, '', platform))).toHaveLength(1)
+  })
   it.each(['//outside', 'https://other', '/login', '/401', null])('拒绝不安全或循环重定向 %s', (v) =>
     expect(safeRedirect(v)).toBe('/'),
   )

@@ -598,11 +598,5 @@ const kit: Kit = {
     return <Input {...props} addonBefore={f.prefix} allowClear />
   },
 }
-const generated = import.meta.env.DEV
-  ? import.meta.glob<Generated>('./views/modules/**/index.tsx')
-  : import.meta.glob<Generated>([
-      './views/modules/**/index.tsx',
-      '!./views/modules/gentest/**',
-      '!./views/modules/test/**',
-    ])
+const generated = import.meta.glob<Generated>('./views/modules/**/index.tsx')
 createRoot(document.getElementById('root')!).render(<Workspace kit={kit} generated={generated} />)
