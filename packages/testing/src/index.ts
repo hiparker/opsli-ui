@@ -19,6 +19,7 @@ export const paths = [
   '/personal/center',
 ]
 export const testUser = {
+  tenantId: '0',
   id: '9007199254740993',
   realName: '测试用户',
   username: 'tester',

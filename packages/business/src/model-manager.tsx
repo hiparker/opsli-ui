@@ -146,7 +146,7 @@ export default function ModelManager({ close }: { close: () => void }) {
           })
           reset()
         }
-        report('配置已保存，仅对当前租户生效')
+        report('平台模型配置已保存')
         await cache.invalidateQueries({ queryKey: ['design-capabilities'] })
       } catch (e) {
         warn(
@@ -161,7 +161,7 @@ export default function ModelManager({ close }: { close: () => void }) {
     if (
       !config?.keyConfigured ||
       dirty ||
-      !(await confirm('移除自定义服务将删除当前租户保存的密钥并停用助手调用，保留历史记录，确认移除？'))
+      !(await confirm('移除自定义服务将删除平台保存的密钥并停用助手调用，保留历史记录，确认移除？'))
     )
       return
     void run(async () => {
@@ -239,7 +239,7 @@ export default function ModelManager({ close }: { close: () => void }) {
           <>
             <div className="model-heading">
               <div>
-                <strong>当前租户</strong>
+                <strong>平台共享模型</strong>
                 <span>
                   今日已用 {config.usedToday} / {config.setting.dailyLimit} 次
                 </span>
@@ -495,7 +495,7 @@ function Calls({ epoch }: { epoch: number }) {
             ))}
           </dl>
           <p>
-            当前租户 · 北京时间 · {s.reported} / {s.calls} 次调用上报总 Token，用量不含未上报部分
+            平台汇总 · 北京时间 · {s.reported} / {s.calls} 次调用上报总 Token，用量不含未上报部分
           </p>
           {!data.rows.length ? (
             <p role="status">此周期暂无调用记录</p>

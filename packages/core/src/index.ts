@@ -38,7 +38,11 @@ export function watchIdentity() {
 export function notify(text: string, error = false, conflict = false) {
   useSession.setState({ notice: { text, error, conflict } })
 }
-export const allowed = (u: User | undefined, perm: string) => !!u?.perms?.includes(perm)
+export const platformSession = (user?: User) =>
+  String(user?.tenantId) === '0' && !user?.switchTenantId && !user?.switchTenantUserId
+
+export const allowed = (u: User | undefined, perm: string) =>
+  !!u?.perms?.includes(perm) && (!/^(dev_generator|generator_template)_/.test(perm) || platformSession(u))
 export function componentKey(s = '') {
   return (s || '')
     .replace(/^\/?@?\/?(views\/)?/, '')
@@ -57,16 +61,17 @@ export type Route = {
   redirect?: string
   icon?: string
 }
-export function routes(input: Menu[], dev: boolean, parent = ''): Route[] {
+export function routes(input: Menu[], dev: boolean, parent = '', platform = true): Route[] {
   return input.flatMap((m) => {
     const key = componentKey(m.component),
       external = /^https?:\/\//i.test(m.path)
+    if (!platform && key.startsWith('modules/generator/')) return []
     if (!m.path || (!dev && devOnly(key)) || (!external && /[:\\]|\.\./.test(m.path))) return []
     const path = external
       ? m.path
       : ((m.path.startsWith('/') ? '' : parent + '/') + m.path).replace(/\/{2,}/g, '/')
     if (!dev && /^\/(?:deve\/(?:mall|vab)|examples|gentest|register)(?:\/|$)/.test(path)) return []
-    const children = routes(m.children || [], dev, path)
+    const children = routes(m.children || [], dev, path, platform)
     if (!children.length && !external && ['Layout', 'EmptyLayout', ''].includes(key)) return []
     return [
       {

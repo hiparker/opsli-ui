@@ -268,7 +268,7 @@ export function GenerationHistory({
   }
   return (
     <Panel title={row.tableName + ' · 生成历史'} drawer="standard" close={close}>
-      <p className="gen-note">仅显示当前账号在此租户下的生成记录，载入参数后需重新预览</p>
+      <p className="gen-note">仅显示当前开发者的生成记录，载入参数后需重新预览</p>
       {pinned && (
         <div className="gen-baseline" role="status">
           <span>基准 #{pinned} · 可跨页选择目标</span>

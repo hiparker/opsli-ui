@@ -13,6 +13,7 @@ import { HashRouter, useLocation, useNavigate, Navigate, Link } from 'react-rout
 import { version } from '../../../package.json'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import {
+  platformSession,
   watchIdentity,
   session,
   useSession,
@@ -393,7 +394,7 @@ function Shell({ pages, pref, set }: { pages: Pages; pref: Pref; set: (p: Pref) 
     queryFn: () => call(sys + 'tenant/findPage', 'get', { pageSize: 500, pageNo: 1 }),
   })
   const tree = useMemo(() => {
-    const t = routes(menus, import.meta.env.DEV)
+    const t = routes(menus, import.meta.env.DEV, '', platformSession(user))
     if (import.meta.env.DEV)
       t.push(
         ...routes(
@@ -422,7 +423,7 @@ function Shell({ pages, pref, set }: { pages: Pages; pref: Pref; set: (p: Pref) 
         ),
       )
     return t
-  }, [menus])
+  }, [menus, user])
   const all = leaves(tree),
     home = all.find((r) => r.key === 'index/index') || all.find((r) => !r.external && !r.hidden)
   const current =

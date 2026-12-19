@@ -78,7 +78,7 @@ export function DesignDictionary({
       if (
         !canCreate ||
         !(await confirm(
-          '在当前租户创建「' +
+          '在平台创建专用字典「' +
             name +
             '」及 ' +
             options.length +
@@ -137,7 +137,7 @@ export function DesignDictionary({
     >
       <fieldset className="design-assistant" disabled={busy}>
         <div className="design-heading">
-          <strong>{creating ? '新建租户字典' : '匹配已有字典'}</strong>
+          <strong>{creating ? '新建平台专用字典' : '匹配已有字典'}</strong>
           {canCreate && (
             <Button
               link
@@ -248,7 +248,7 @@ export function DesignDictionary({
                   >
                     {matches.map((m) => (
                       <option key={m.code} value={m.code}>
-                        {m.name} · {m.code} · {m.shared ? '共享' : '当前租户'} ·{' '}
+                        {m.name} · {m.code} · {m.shared ? '共享' : '平台专用'} ·{' '}
                         {['编号匹配', '名称匹配', '常用字典', '相似'][m.rank]}
                       </option>
                     ))}
@@ -337,7 +337,7 @@ export function DesignDictionary({
         )}
         <p className="design-hint">
           {creating
-            ? '实际编号为 tdict_' + code + '，仅当前租户可用。名称和值不能重复，保存前请核对建议选项。'
+            ? '实际编号为 tdict_' + code + '，仅平台可用。面向业务租户的字段请选择共享字典。'
             : '关联仅修改当前草稿。'}
           匹配与创建不调用模型
         </p>
