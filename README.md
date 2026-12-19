@@ -1,4 +1,4 @@
-# OPSLI 快速开发平台 · 前端工作台 (v3.3.0)
+# OPSLI 快速开发平台 · 前端工作台 (v3.3.1)
 
 [React 双前端启动、部署与模板说明](docs/modern.md) · [功能对照](docs/parity.csv) · [验收记录](docs/verification.md) · [体验规范](docs/experience/README.md)
 
@@ -13,7 +13,13 @@
 
 > OPSLI 是一款低代码快速开发平台，零代码开发，致力于做更简洁、高效、优雅的企业级后台管理系统！
 
-> **OPSLI v3.3.0** 采用全新升级的 **React 18 + TypeScript + Vite 8** Monorepo 架构，提供 **Arco Design 2（`opsli-arco`）** 与 **Ant Design 6（`opsli-antd`）** 两套开箱即用的原生组件库前端，并与后端 **Spring Boot 4.2 + JDK 25** 深度协同。项目保留旧版 `vue-admin-better` 目录以供历史项目平滑兼容。
+> **OPSLI v3.3.1** 采用全新升级的 **React 18 + TypeScript + Vite 8** Monorepo 架构，提供 **Arco Design 2（`opsli-arco`）** 与 **Ant Design 6（`opsli-antd`）** 两套开箱即用的原生组件库前端，并与后端 **Spring Boot 4.2 + JDK 25** 深度协同。项目保留旧版 `vue-admin-better` 目录以供历史项目平滑兼容。
+
+## v3.3.1 AI 追问、组合筛选与智能统计
+
+Arco Design 和 Ant Design 支持基于已生效条件追问、对比修改并撤销上次操作。可手动组合多个选项，调整常用方案后更新或另存。点击「智能统计」查看全部匹配记录的分布，按月份或业务字段下钻查看明细。手动筛选、方案复用、统计和下钻均不调用模型
+
+从 v3.3.0 升级无需新增 SQL。请先更新全部后端实例，再更新前端。已接入 AI 筛选的标准列表可直接使用，Vue 2 沿用原流程。详见[操作说明](docs/modern.md#智能统计v331-第三轮)
 
 ## v3.3.0 AI 筛选与 Excel 智能导入
 
@@ -92,7 +98,7 @@ Arco Design 和 Ant Design 支持预览生成源码、在浏览器内对比本�
 
 > 历史 Vue 2 前端保留在 `vue-admin-better/` 目录中，可按原有流程独立维护；新项目推荐直接使用 `opsli-arco` 或 `opsli-antd`。
 
-### 配套后端版本（`opsli-boot` v3.3.0）
+### 配套后端版本（`opsli-boot` v3.3.1）
 
 | 名称 | 版本号 | | 名称 | 版本号 |
 | --- | --- | --- | --- | --- |
