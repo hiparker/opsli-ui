@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ChevronLeft, ChevronRight, Plus, Redo2, Trash2, Undo2, Sparkles } from 'lucide-react'
 import { call, gen, sys } from '@opsli/api'
@@ -13,9 +13,12 @@ import {
   newField,
   wizardValues,
   type DraftField,
+  type DraftTable,
+  type Scope,
   type TableDraft,
 } from './design-draft'
 import {
+  changeId,
   compareDrafts,
   emptyHistory,
   mergeDraft,
@@ -25,6 +28,10 @@ import {
   type Change,
 } from './design-revision'
 import { DesignComparison } from './design-comparison'
+import { savedPairMatches, type SavedRelation } from './design-save'
+import { DesignRelation } from './design-relation'
+import { TenantOption } from './tenant-option'
+import { withTenantColumn } from './wizard-rules'
 import './design-assistant.css'
 
 const examples = {
@@ -38,15 +45,19 @@ const endpoint = gen + 'design/'
 export default function DesignAssistant({
   close,
   apply,
+  saved,
 }: {
   close: () => void
   apply: (value: Row) => void
+  saved: (pair: SavedRelation) => void
 }) {
-  const { Panel, Button, Steps, Toggle, confirm } = useUI()
+  const { Panel, Button, Steps, Toggle, confirm, edition } = useUI()
   const { busy, run } = useTask()
+  const canPreview = useSession((s) => allowed(s.user, 'dev_generator_create'))
   const canMatch = useSession((s) => allowed(s.user, 'system_dict_select'))
   const canCreateDictionary = useSession((s) => allowed(s.user, 'system_dict_insert'))
   const [dictionaryIndex, dictionaryAt] = useState<number>()
+  const [multiTenant, setMultiTenant] = useState(false)
   const [text, describe] = useState('')
   const [pending, waitForModel] = useState<AbortController>()
   const [history, setHistory] = useState(emptyHistory)
@@ -63,15 +74,28 @@ export default function DesignAssistant({
   const [offset, turn] = useState(0)
   const [error, warn] = useState('')
   const root = useRef<HTMLFieldSetElement>(null)
-  const size = useWide() ? 5 : 1
-  const count = draft?.fields.length ?? 0
+  // 在切换表和页码的同一次渲染中定位，避免下一帧抢走用户正在编辑的输入框。
+  const focusTarget = useRef('')
+  useLayoutEffect(() => {
+    if (!focusTarget.current || busy || !root.current) return
+    const selector = focusTarget.current
+    focusTarget.current = ''
+    root.current.querySelector<HTMLElement>(selector)?.focus()
+  })
+  const [scope, setScope] = useState<Scope>('main')
+  const [validated, setValidated] = useState(false)
+  const table = scope === 'detail' && draft?.detail ? draft.detail : draft
+  const size = useWide() ? (draft?.detail ? 3 : 5) : 1
+  const count = table?.fields.length ?? 0
   const pages = Math.max(1, Math.ceil(count / size))
   const page = Math.min(pages - 1, Math.floor(offset / size))
   const editing = step !== 'describe' && draft
   const codes = [
     ...new Set(
       editing && !revising
-        ? editing.fields.map((f) => f.dictionary).filter((c) => /^[a-z][a-z0-9_]{0,63}$/.test(c))
+        ? [...editing.fields, ...(editing.detail?.fields ?? [])]
+            .map((f) => f.dictionary)
+            .filter((c) => /^[a-z][a-z0-9_]{0,63}$/.test(c))
         : [],
     ),
   ]
@@ -84,12 +108,19 @@ export default function DesignAssistant({
     })),
   })
   const missing = codes.filter((_, i) => Array.isArray(lookups[i].data) && !lookups[i].data?.length)
+  const missingHere = missing.filter((code) => table?.fields.some((f) => f.dictionary === code))
   const capabilities = useQuery({
     queryKey: ['design-capabilities'],
     queryFn: () =>
-      call<{ localModel: boolean; remoteModel?: boolean; host?: string; model?: string; version?: number }>(
-        endpoint + 'capabilities',
-      ),
+      call<{
+        relations?: boolean
+        saveRelations?: boolean
+        localModel: boolean
+        remoteModel?: boolean
+        host?: string
+        model?: string
+        version?: number
+      }>(endpoint + 'capabilities'),
     retry: false,
     gcTime: 0,
     refetchOnWindowFocus: false,
@@ -103,36 +134,89 @@ export default function DesignAssistant({
       ? !!service?.host && !!service.model && Number.isInteger(service.version)
       : !!service?.localModel)
 
-  function update(next: TableDraft, target?: EventTarget, prompt?: string) {
+  function choose(next: Scope) {
+    typing.current = null
+    warn('')
+    setScope(next)
+    turn(0)
+  }
+  function update(
+    next: TableDraft,
+    target?: EventTarget,
+    prompt?: string,
+    edited: Scope = scope,
+    row = offset,
+  ) {
+    setValidated(false)
     warn('')
     const coalesce = !!target && typing.current === target
     typing.current = target ?? null
-    setHistory((prev) => recordDraft(prev, { draft: next, instruction: prompt }, coalesce))
+    setHistory((prev) =>
+      recordDraft(prev, { draft: next, instruction: prompt, scope: edited, offset: row }, coalesce),
+    )
+  }
+  function edit(patch: Partial<DraftTable>, target?: EventTarget, row = offset) {
+    if (!draft || busy) return
+    if (scope === 'detail' && draft.detail)
+      update({ ...draft, detail: { ...draft.detail, ...patch } }, target, undefined, scope, row)
+    else update({ ...draft, ...patch }, target, undefined, scope, row)
   }
   function change(index: number, patch: Partial<DraftField>, target?: EventTarget) {
-    if (draft && !busy)
+    if (table)
+      edit({ fields: table.fields.map((f, i) => (i === index ? editField(f, patch) : f)) }, target, index)
+  }
+  async function toggleDetail(base: TableDraft) {
+    if (base.detail) {
+      if (!(await confirm('移除整张子表和关联字段？可在草稿中撤销。'))) return
       update(
-        { ...draft, fields: draft.fields.map((f, i) => (i === index ? editField(f, patch) : f)) },
-        target,
+        { tableName: base.tableName, comments: base.comments, fields: base.fields },
+        undefined,
+        undefined,
+        'detail',
       )
+      choose('main')
+    } else {
+      update(
+        {
+          ...base,
+          detail: {
+            tableName: base.tableName.slice(0, 59).replace(/_$/, '') + '_item',
+            comments: base.comments.slice(0, 58) + '明细',
+            foreignKey: base.tableName.replace(/^biz_/, '').slice(0, 61).replace(/_$/, '') + '_id',
+            fields: [newField()],
+          },
+        },
+        undefined,
+        undefined,
+        'detail',
+        0,
+      )
+      choose('detail')
+      locate(0)
+    }
   }
   function restore(direction: -1 | 1) {
-    typing.current = null
-    warn('')
-    setHistory((prev) => travel(prev, direction))
+    const next = travel(history, direction)
+    const edit = history.entries[Math.max(history.index, next.index)]
+    choose(next.entries[next.index].draft.detail && edit.scope === 'detail' ? 'detail' : 'main')
+    turn(edit.offset ?? 0)
+    setValidated(false)
+    setHistory(next)
   }
   function returnToDraft() {
     preview(undefined)
     setStep('edit')
     warn('')
-    requestAnimationFrame(() =>
-      root.current?.querySelector<HTMLInputElement>('.design-meta input')?.focus(),
-    )
+    focusTarget.current = '.design-meta input'
   }
   function check(value: TableDraft) {
     const issue = draftIssue(value)
     if (!issue) return true
-    if (issue.index !== undefined) locate(issue.index)
+    choose(issue.scope)
+    if (issue.index !== undefined) locate(issue.index, issue.control)
+    else if (issue.target)
+      focusTarget.current =
+        issue.target === 'foreignKey' ? '[aria-label="子表关联字段"]' : '[name="' + issue.target + '"]'
     warn(issue.message)
     return false
   }
@@ -140,26 +224,29 @@ export default function DesignAssistant({
     if (!draft || !check(draft)) return
     warn('')
     setStep('revise')
-    requestAnimationFrame(() => root.current?.querySelector('textarea')?.focus())
+    focusTarget.current = 'textarea'
   }
   async function accept(base: TableDraft, proposals: Change[]) {
     if (!selected.size) return warn('请勾选需要采纳的变更')
     const next = mergeDraft(base, proposals, selected)
     const issue = draftIssue(next)
     if (issue) return warn(issue.message)
-    const removals = proposals.filter((c) => c.kind === '删除' && selected.has(c.field.name))
+    const removals = proposals.filter((c) => c.kind === '删除' && selected.has(changeId(c)))
     if (removals.length && !(await confirm('确认从草稿移除 ' + removals.length + ' 个字段？'))) return
-    update(next, undefined, instruction.trim())
-    const index = next.fields.findIndex((f) => selected.has(f.name))
+    const first = proposals.find((c) => selected.has(changeId(c)))!
+    const target = first.scope ?? 'main'
+    choose(target)
+    const index = (target === 'detail' ? next.detail! : next).fields.findIndex(
+      (f) => f.name === first.field.name,
+    )
+    update(next, undefined, instruction.trim(), target, Math.max(0, index))
     turn(Math.max(0, index))
     setInstruction('')
     returnToDraft()
   }
-  function locate(index: number) {
+  function locate(index: number, control = 'label') {
     turn(index)
-    requestAnimationFrame(() =>
-      root.current?.querySelector<HTMLInputElement>('[data-field="' + index + '"] input')?.focus(),
-    )
+    focusTarget.current = '[data-field="' + index + '"] [data-control="' + control + '"]'
   }
   function submit() {
     void run(async () => {
@@ -170,10 +257,51 @@ export default function DesignAssistant({
         if (editing && !revising) {
           if (!check(editing)) return
           if (lookups.some((q) => q.isFetching)) return warn('正在核对字典，请稍候')
-          if (missing.length || lookups.some((q) => q.isError))
+          const blocked = codes.find((code, i) => missing.includes(code) || lookups[i].isError)
+          if (blocked) {
+            const main = editing.fields.some((f) => f.dictionary === blocked)
+            choose(main ? 'main' : 'detail')
+            locate(
+              (main ? editing : editing.detail!).fields.findIndex((f) => f.dictionary === blocked),
+              'dictionary',
+            )
             return warn('请先匹配可用字典，或清空编号改用文本输入')
+          }
+          if (editing.detail && service?.saveRelations) {
+            const message =
+              '保存主表 ' +
+              editing.tableName +
+              ' 和子表 ' +
+              editing.detail.tableName +
+              ' 的生成器定义？关联为 ' +
+              editing.tableName +
+              '.id → ' +
+              editing.detail.tableName +
+              '.' +
+              editing.detail.foreignKey +
+              (multiTenant ? '。主表和子表均启用多租户。' : '。') +
+              (canPreview
+                ? '保存后预览 ' + (edition === 'arco' ? 'Arco' : 'Ant Design') + ' 代码。'
+                : '当前没有代码生成权限。') +
+              '不会建表、下载或创建菜单。'
+            if (!(await confirm(message))) return
+            const pair = await call<SavedRelation>(
+              endpoint + 'relation/save',
+              'post',
+              multiTenant ? { ...editing, multiTenant: true } : editing,
+            )
+            if (!savedPairMatches(editing, pair)) throw Error('无法核对保存结果，请先刷新列表确认两表状态')
+            saved(pair)
+            return
+          }
           const checked = await call<TableDraft>(endpoint + 'validate', 'post', editing)
-          apply(wizardValues(checked))
+          if (editing.detail) {
+            if (!checked.detail) throw Error('服务未确认子表，请检查后端版本')
+            setValidated(true)
+            return
+          }
+          const values = wizardValues(checked)
+          apply({ ...values, columnList: withTenantColumn(values.columnList, multiTenant) })
           return
         }
         if (!available) return
@@ -198,16 +326,14 @@ export default function DesignAssistant({
             throw Error('模型返回的草稿无效，请调整要求')
           const proposals = compareDrafts(editing, result)
           if (!proposals.length) return warn('没有字段变化，请调整修改要求')
-          select(new Set(proposals.filter((c) => c.kind !== '删除').map((c) => c.field.name)))
+          select(new Set(proposals.filter((c) => c.kind !== '删除').map(changeId)))
           preview(proposals)
-          requestAnimationFrame(() =>
-            root.current?.querySelector<HTMLInputElement>('[type=checkbox]')?.focus(),
-          )
+          focusTarget.current = '[type=checkbox]'
           return
         }
         if (text.trim().length < 2) {
           warn('请填写想管理的业务，例如开票记录')
-          root.current?.querySelector('textarea')?.focus()
+          focusTarget.current = 'textarea'
           return
         }
         if (draft && !(await confirm('重新生成将替换当前字段草稿，确认继续？'))) return
@@ -217,6 +343,7 @@ export default function DesignAssistant({
           'post',
           {
             description: text.trim(),
+            ...(service?.relations ? { relations: true } : {}),
             mode: remote ? 'remote' : 'model',
             ...(remote ? { version: service?.version } : {}),
           },
@@ -225,14 +352,21 @@ export default function DesignAssistant({
         )
         if (controller.signal.aborted) return
         if (!Array.isArray(result?.fields) || !result.fields.length) throw Error('没有生成字段，请补充描述')
-        update(result, undefined, text.trim())
+        if (result.detail && (!service?.relations || draftIssue(result)))
+          throw Error('模型返回的主子表草稿无效，请调整要求')
+        choose('main')
+        update(result, undefined, text.trim(), 'main', 0)
         setInstruction('')
         turn(0)
         setStep('edit')
       } catch (e) {
         const message = e instanceof Error ? e.message : '请求失败，请重试'
-        const row = message.match(/^第 (\d+) 行/)
-        if (editing && !revising && row) locate(Number(row[1]) - 1)
+        const row = message.match(/^(?:主表|子表)?第 (\d+) 行/)
+        if (editing && !revising) {
+          if (/^(主表|子表)/.test(message)) choose(message.startsWith('子表') ? 'detail' : 'main')
+          if (row) locate(Number(row[1]) - 1)
+          setValidated(false)
+        }
         warn(controller.signal.aborted ? '已停止等待，保留原有输入' : message)
       } finally {
         waitForModel(undefined)
@@ -243,7 +377,7 @@ export default function DesignAssistant({
     warn('')
     if (changes) {
       preview(undefined)
-      requestAnimationFrame(() => root.current?.querySelector('textarea')?.focus())
+      focusTarget.current = 'textarea'
     } else if (revising) returnToDraft()
     else setStep('describe')
   }
@@ -254,7 +388,7 @@ export default function DesignAssistant({
     }
     return (
       <DesignDictionary
-        field={editing.fields[dictionaryIndex]}
+        field={table.fields[dictionaryIndex]}
         close={backToField}
         link={(code) => {
           change(dictionaryIndex, { dictionary: code })
@@ -266,7 +400,13 @@ export default function DesignAssistant({
   const input = revising ? instruction : text
   const action = {
     describe: draft ? '重新生成' : '生成草稿',
-    edit: '确认带入向导',
+    edit: draft?.detail
+      ? service?.saveRelations
+        ? canPreview
+          ? '保存并预览代码'
+          : '保存主子表'
+        : '校验主子表'
+      : '确认带入向导',
     revise: changes ? '采纳所选' : '预览修改',
   }[step]
   const unavailable = revising && !changes && !available
@@ -313,7 +453,10 @@ export default function DesignAssistant({
         {changes ? (
           <>
             <div className="design-heading">
-              <strong>{editing && editing.comments}</strong>
+              <strong>
+                {editing && editing.comments}
+                {editing && editing.detail && ' / ' + editing.detail.comments}
+              </strong>
               <Button link onClick={returnToDraft}>
                 放弃建议
               </Button>
@@ -333,6 +476,12 @@ export default function DesignAssistant({
             {editing && (
               <div className="design-context">
                 <strong>{editing.comments}</strong> · {editing.fields.length} 个字段
+                {editing.detail && (
+                  <>
+                    {' '}
+                    → <strong>{editing.detail.comments}</strong> · {editing.detail.fields.length} 个字段
+                  </>
+                )}
                 <details>
                   <summary>查看最近的需求</summary>
                   {prompts.slice(-3).map((prompt, i) => (
@@ -352,7 +501,9 @@ export default function DesignAssistant({
               value={input}
               placeholder={
                 revising
-                  ? '例如，增加已收金额和回款日期，发票号码改为必填'
+                  ? editing && editing.detail
+                    ? '例如，主表增加备注，子表增加数量和单价'
+                    : '例如，增加已收金额和回款日期，发票号码改为必填'
                   : '例如，我想管理开票记录，帮我设计一张发票表'
               }
               onChange={(e) => {
@@ -364,7 +515,15 @@ export default function DesignAssistant({
             {!revising && (
               <div className="design-examples">
                 填入示例
-                {Object.entries(examples).map(([label, value]) => (
+                {Object.entries(
+                  service?.relations
+                    ? {
+                        ...examples,
+                        发票与明细:
+                          '登记发票号码、购买方和日期，每张发票有多行明细，每行记录商品、数量和单价',
+                      }
+                    : examples,
+                ).map(([label, value]) => (
                   <Button
                     link
                     key={label}
@@ -382,12 +541,20 @@ export default function DesignAssistant({
             )}
             {available ? (
               <p className="design-hint">
+                {service?.relations && !revising && (
+                  <>
+                    根据需求自动生成单表或一主一子草稿，可手动调整
+                    <br />
+                  </>
+                )}
                 {remote ? (
                   <>
                     <strong>{service.model}</strong> · {service.host}
                     <br />
                     {revising
-                      ? '点击预览后会将当前表名、表描述、字段配置和本次修改要求'
+                      ? editing && editing.detail
+                        ? '点击预览后会将主子表名称、描述、关联字段、字段配置和本次修改要求'
+                        : '点击预览后会将当前表名、表描述、字段配置和本次修改要求'
                       : '点击生成后会将本次需求'}
                     发送至该服务，可能计费，请勿输入敏感信息
                   </>
@@ -436,14 +603,35 @@ export default function DesignAssistant({
           </>
         ) : (
           <>
+            {editing.detail && (
+              <DesignRelation
+                draft={editing}
+                scope={scope}
+                choose={choose}
+                changeKey={(foreignKey, target) =>
+                  update(
+                    { ...editing, detail: { ...editing.detail!, foreignKey } },
+                    target,
+                    undefined,
+                    'detail',
+                  )
+                }
+              />
+            )}
+            <TenantOption
+              enabled={multiTenant}
+              detail={!!editing.detail}
+              change={() => setMultiTenant(!multiTenant)}
+            />
             <div className="design-meta">
               <label>
                 表描述
                 <input
                   className="native"
                   maxLength={60}
-                  value={editing.comments}
-                  onChange={(e) => update({ ...editing, comments: e.target.value }, e.target)}
+                  name="comments"
+                  value={table.comments}
+                  onChange={(e) => edit({ comments: e.target.value }, e.target)}
                 />
               </label>
               <label>
@@ -451,16 +639,23 @@ export default function DesignAssistant({
                 <input
                   className="native"
                   maxLength={64}
-                  value={editing.tableName}
-                  onChange={(e) => update({ ...editing, tableName: e.target.value }, e.target)}
+                  name="tableName"
+                  value={table.tableName}
+                  onChange={(e) => edit({ tableName: e.target.value }, e.target)}
                 />
               </label>
             </div>
             <div className="design-heading">
               <strong>
-                业务字段 <span className="muted">{count} / 30</span>
+                {editing.detail ? (scope === 'detail' ? '子表' : '主表') : ''}业务字段{' '}
+                <span className="muted">{count} / 30</span>
               </strong>
               <div className="design-tools">
+                {service?.relations && (
+                  <Button link onClick={() => toggleDetail(editing)}>
+                    {editing.detail ? '移除子表' : '添加子表'}
+                  </Button>
+                )}
                 <Button link disabled={history.index <= 0} onClick={() => restore(-1)}>
                   <Undo2 size={15} />
                   撤销
@@ -479,7 +674,7 @@ export default function DesignAssistant({
                 <Button
                   disabled={count >= 30}
                   onClick={() => {
-                    update({ ...editing, fields: [...editing.fields, newField()] })
+                    edit({ fields: [...table.fields, newField()] }, undefined, count)
                     locate(count)
                   }}
                 >
@@ -497,7 +692,7 @@ export default function DesignAssistant({
               ))}
               <span>字典编号建议</span>
             </div>
-            {editing.fields.slice(page * size, (page + 1) * size).map((f, i) => {
+            {table.fields.slice(page * size, (page + 1) * size).map((f, i) => {
               const index = page * size + i,
                 prefix = '第 ' + (index + 1) + ' 行'
               return (
@@ -508,6 +703,7 @@ export default function DesignAssistant({
                       aria-label={prefix + '字段描述'}
                       maxLength={60}
                       className="native"
+                      data-control="label"
                       value={f.label}
                       onChange={(e) => change(index, { label: e.target.value }, e.target)}
                     />
@@ -518,6 +714,7 @@ export default function DesignAssistant({
                       aria-label={prefix + '字段名'}
                       maxLength={64}
                       className="native"
+                      data-control="name"
                       value={f.name}
                       onChange={(e) => change(index, { name: e.target.value }, e.target)}
                     />
@@ -527,6 +724,7 @@ export default function DesignAssistant({
                     <select
                       className="native"
                       aria-label={prefix + '类型'}
+                      data-control="type"
                       value={f.type}
                       onChange={(e) => change(index, { type: e.target.value as DraftField['type'] })}
                     >
@@ -559,6 +757,7 @@ export default function DesignAssistant({
                         maxLength={64}
                         placeholder={f.type === 'varchar' ? '可留空' : '不适用'}
                         disabled={f.type !== 'varchar'}
+                        data-control="dictionary"
                         value={f.dictionary}
                         onChange={(e) => change(index, { dictionary: e.target.value }, e.target)}
                       />
@@ -585,7 +784,7 @@ export default function DesignAssistant({
                     title="移除字段"
                     onClick={async () => {
                       if (await confirm('确认移除字段 ' + (f.label || f.name || '未命名字段') + '？'))
-                        update({ ...editing, fields: editing.fields.filter((_, j) => j !== index) })
+                        edit({ fields: table.fields.filter((_, j) => j !== index) })
                     }}
                   >
                     <Trash2 size={16} />
@@ -617,16 +816,15 @@ export default function DesignAssistant({
                 </button>
               </div>
             )}
-            {missing.length > 0 && (
+            {missingHere.length > 0 && (
               <div className="design-heading">
-                <span role="status">未找到可用字典项 · {missing.join('、')}</span>
+                <span role="status">未找到可用字典项 · {missingHere.join('、')}</span>
                 <Button
                   link
                   onClick={() =>
-                    update({
-                      ...editing,
-                      fields: editing.fields.map((f) =>
-                        missing.includes(f.dictionary) ? editField(f, { dictionary: '' }) : f,
+                    edit({
+                      fields: table.fields.map((f) =>
+                        missingHere.includes(f.dictionary) ? editField(f, { dictionary: '' }) : f,
                       ),
                     })
                   }
@@ -637,9 +835,21 @@ export default function DesignAssistant({
             )}
             {lookups.some((q) => q.isError) && <p role="alert">字典查询失败，请手动核对编号</p>}
             <p className="design-hint">
-              短文本可{canMatch ? '匹配已有字典' : '填写已有字典编号'}
-              {canMatch && canCreateDictionary && '或新建租户字典'}
-              。带入向导后可调整控件及校验规则，保存前不会建表
+              {editing.detail ? (
+                <span role="status">
+                  {service?.saveRelations
+                    ? '主表 id 与子表关联字段均为 bigint，无需重复添加。保存只写入生成器定义和关联，不创建业务表'
+                    : validated
+                      ? '主子表校验通过，草稿尚未保存'
+                      : '主表 id 与子表关联字段均为 bigint，不用重复添加。仅校验草稿，不保存或建表'}
+                </span>
+              ) : (
+                <>
+                  短文本可{canMatch ? '匹配已有字典' : '填写已有字典编号'}
+                  {canMatch && canCreateDictionary && '或新建平台专用字典'}
+                  。带入向导后可调整控件及校验规则，保存前不会建表
+                </>
+              )}
             </p>
           </>
         )}

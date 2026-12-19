@@ -1866,3 +1866,32 @@ footer {
     transition: none !important;
   }
 }
+
+.related-record {
+  margin: 0;
+}
+.related-record > div {
+  display: grid;
+  grid-template-columns: minmax(5em, 32%) 1fr;
+  padding: 12px 0;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.related-record > div + div {
+  border-top: 1px solid var(--line);
+}
+.related-record dt {
+  color: var(--sub);
+}
+.related-record dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: pre-wrap;
+}
+.related-pager {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}

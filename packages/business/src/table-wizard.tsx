@@ -10,9 +10,11 @@ import {
   protectedWizardNames as protectedNames,
   resolveWizardControl,
   syncTableTypeColumns,
+  withTenantColumn,
   wizardGroups as groups,
   wizardSteps as steps,
 } from './wizard-rules'
+import { TenantOption } from './tenant-option'
 import './wizard.css'
 export { defaultColumns }
 type Props = EditorProps & {
@@ -52,6 +54,8 @@ export function TableWizard({
   const items = list(data?.columnList),
     columns = groups[step],
     isTree = String(data?.tableType) === '1'
+  const tenant = items.some((c) => c.fieldName === 'tenant_id')
+  const locked = !!row.id && list(initial?.values?.columnList).some((c) => c.fieldName === 'tenant_id')
   const batch = wide ? 8 : 1
   const matches = items
     .map((field, index) => ({ field, index }))
@@ -219,6 +223,14 @@ export function TableWizard({
                 }}
               />
             </div>
+          )}
+          {step === 0 && (
+            <TenantOption
+              enabled={tenant}
+              existing={!!row.id}
+              locked={locked}
+              change={() => write(withTenantColumn(items, !tenant, !!row.id))}
+            />
           )}
           {rowIssue && (
             <div className="form-notice">

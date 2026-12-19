@@ -1,0 +1,13 @@
+.tenant-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-block: 10px;
+  font-size: 14px;
+}
+.tenant-option > span:last-child {
+  color: var(--sub);
+  font-size: 13px;
+  line-height: 1.6;
+}

@@ -208,23 +208,70 @@ function Edit({ row, resource: r, close, done }: EditorProps) {
     </Panel>
   )
 }
+function RelatedRecord({ resource, row, close }: EditorProps) {
+  const { Panel, Button } = useUI()
+  const [page, turn] = useState(1)
+  const record = useQuery({
+    queryKey: ['related-record', resource.path, row.id],
+    gcTime: 0,
+    retry: false,
+    queryFn: ({ signal }) => call(api + resource.path + '/get', 'get', { id: row.id }, undefined, signal),
+  })
+  const fields = resource.fields.filter((field) => field.key !== resource.ownerField)
+  const size = 6
+  return (
+    <Panel title={resource.title + '详情'} close={close} size="detail">
+      {record.data ? (
+        <>
+          <dl className="related-record">
+            {fields.slice((page - 1) * size, page * size).map((field) => (
+              <div key={field.key}>
+                <dt>{field.label}</dt>
+                <dd>
+                  <Value field={field} value={record.data[field.key]} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {fields.length > size && (
+            <div className="related-pager">
+              <Button disabled={page === 1} onClick={() => turn(page - 1)}>
+                上一页
+              </Button>
+              <span aria-live="polite">
+                {page} / {Math.ceil(fields.length / size)}
+              </span>
+              <Button disabled={page * size >= fields.length} onClick={() => turn(page + 1)}>
+                下一页
+              </Button>
+            </div>
+          )}
+        </>
+      ) : (
+        <State loading={record.isPending} error={record.error} retry={() => void record.refetch()} />
+      )}
+    </Panel>
+  )
+}
+
 function Dialog(p: EditorProps) {
   const { resource: r, name, row, close, done } = p,
     { Panel, Button, Alert } = useUI(),
     { run, busy } = useTask()
   const [file, set] = useState<File>()
   const [batchError, failBatch] = useState(false)
+  if (name === '详情' && r.ownerField) return <RelatedRecord {...p} />
   if (name === '详情') return <LogDetails resource={r} row={row} close={close} />
-  if (name === '关联明细' && r.detail)
+  if (name === '关联明细' && r.detail) {
+    const key = r.columns?.[0] ?? ''
+    const label = r.fields.find((field) => field.key === key)?.label
+    const heading = label && row[key] != null && row[key] !== '' ? label + ' · ' + row[key] : title(row)
     return (
-      <Panel
-        drawer="wide"
-        title={r.detail.title + ' · ' + (row[r.columns?.[0] ?? ''] || title(row))}
-        close={close}
-      >
+      <Panel drawer="wide" title={r.detail.title} close={close}>
         {row.id ? (
           <Crud
             key={row.id}
+            heading={heading}
             resource={{
               ...r.detail,
               ownerId: String(row.id),
@@ -236,6 +283,7 @@ function Dialog(p: EditorProps) {
         )}
       </Panel>
     )
+  }
   if (name === '明细')
     return (
       <Panel drawer="standard" title="字典明细" close={close}>
@@ -314,6 +362,14 @@ function Dialog(p: EditorProps) {
     )
   if (['角色', '分配组织', '菜单授权', '修改密码'].includes(name)) return <Assignment {...p} />
   if (['删除', '批量删除', '重置密码', '启用', '停用'].includes(name)) {
+    const record =
+      r.detail || r.ownerField
+        ? r.fields
+            .filter((f) => r.columns?.includes(f.key) && row[f.key] != null)
+            .slice(0, 2)
+            .map((f) => f.label + ' ' + row[f.key])
+            .join('、')
+        : ''
     const isUser = r.path === users.path
     return (
       <Panel
@@ -367,7 +423,7 @@ function Dialog(p: EditorProps) {
           </>
         ) : (
           <>
-            是否{name} {title(row)}？
+            是否{name} {record || title(row)}？{r.detail && <p>有关联明细的记录无法删除，请先核对明细。</p>}
           </>
         )}
       </Panel>
@@ -427,11 +483,13 @@ export function Crud({
     isTemplate = k === 'generator/template',
     isDict = k === detail.path
   const can = (op: string) =>
+    (!r.ownerField || allowed(user, r.permission + '_select')) &&
     !(
       (k === 'system/options' || isTemplate) &&
       op === 'delete' &&
       !allowed(user, r.permission + '_update')
-    ) && allowed(user, isDict ? 'system_dict_setDict' : r.permission + '_' + op)
+    ) &&
+    allowed(user, isDict ? 'system_dict_setDict' : r.permission + '_' + op)
   const act = (name: string, row: Row = {}) => show({ name, row })
   const params = listParams(
     r,
@@ -448,7 +506,8 @@ export function Crud({
   const data = useQuery({
     queryKey: ['list', k, params, r.list || 'findPage'],
     enabled: active,
-    placeholderData: keepPreviousData,
+    // 明细抽屉重新打开时重新校验可见范围，避免沿用上次的明细快照。
+    ...(r.ownerField ? { staleTime: 0, gcTime: 0 } : { placeholderData: keepPreviousData }),
     queryFn: () => call<Page<Row> | Row[]>(api + k + '/' + (r.list || 'findPage'), 'get', params),
   })
   // Disabled queries still expose cached data from other tabs.
@@ -636,6 +695,8 @@ export function Crud({
     }
     if (r.readonly) link('详情')
     else {
+      if (r.detail) link('关联明细', 'select')
+      if (r.ownerField) link('详情', 'select')
       link('编辑', 'update')
       if (r.tree && row.type !== '2') link('新增下级', 'insert', () => add(row))
       if (isUser) {
@@ -650,7 +711,6 @@ export function Crud({
       if (k === 'system/role') link('菜单授权', 'setMenuPerms')
       if (k === 'system/dict') link('明细', 'setDict')
       if (k === 'system/tenant' && allowed(user, 'system_set_tenant_admin')) link('租户用户')
-      if (r.detail) link('关联明细', 'select')
       if (isTable) {
         if (can('create') || can('sync') || (can('createMenu') && allowed(user, 'system_menu_select')))
           link('模块接入', 'select')

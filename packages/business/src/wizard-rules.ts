@@ -58,7 +58,23 @@ export const wizardGroups = specs.map((spec) =>
   parseFields(spec).map((f) => ({ ...f, ...(fieldOverrides[f.key] || {}) })),
 )
 
-export const protectedWizardNames = new Set(defaultColumns.map((c) => c.fieldName))
+export const protectedWizardNames = new Set([...defaultColumns.map((c) => c.fieldName), 'tenant_id'])
+
+export function withTenantColumn(columns: Row[], enabled: boolean, existing = false): Row[] {
+  const found = columns.some((c) => c.fieldName === 'tenant_id')
+  if (found === enabled) return columns
+  if (!enabled) return columns.filter((c) => c.fieldName !== 'tenant_id')
+  return [
+    ...columns,
+    {
+      ...defaultColumns[1],
+      fieldName: 'tenant_id',
+      fieldComments: '租户编号',
+      izNotNull: existing ? '0' : '1',
+      sort: Math.max(-1, ...columns.map((column) => Number(column.sort) || 0)) + 1,
+    },
+  ]
+}
 
 export function syncTableTypeColumns(columnList: Row[], tableType: string): Row[] {
   const hasParent = columnList.some((c) => c.fieldName === 'parent_id')
@@ -111,6 +127,7 @@ export function applyFieldChange(
 }
 
 export function resolveWizardControl(f: Field, field: Row, initial?: Row, isTree = false): Field {
+  if (field.fieldName === 'tenant_id') return { ...f, readonly: true }
   const isProtected =
     protectedWizardNames.has(String(field.fieldName)) || (isTree && String(field.fieldName) === 'parent_id')
   if (f.key === 'fieldName' && isProtected) return { ...f, readonly: true }

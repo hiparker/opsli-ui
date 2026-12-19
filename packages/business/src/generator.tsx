@@ -14,10 +14,11 @@ import {
   WrapText,
 } from 'lucide-react'
 import { gen, call, BusinessError } from '@opsli/api'
-import { cache, notify } from '@opsli/core'
+import { cache, notify, allowed, useSession } from '@opsli/core'
 import { list, choices, parseFields, validate, validateAll, type Field, type Row } from '@opsli/shared'
 import { useUI, useTask, Fields, focusInvalid, Pick, State } from './ui'
 import { compareFiles, type Comparison, type Preview } from './generated-files'
+import { pairParameters, relationDefaults, relationTemplates, type SavedRelation } from './design-save'
 import { GenerationHistory, RelationFields } from './generation-options'
 import { BatchGenerator, StructureInspection, PresetBar } from './generation-tools'
 import { InspectionHistory } from './structure-history'
@@ -116,6 +117,8 @@ function SyncTable({ row, close, done }: EditorProps) {
 }
 
 export default function Generator(p: EditorProps) {
+  const [pair, setPair] = useState<SavedRelation>()
+  const canPreview = useSession(s => allowed(s.user,'dev_generator_create'))
   const [restored, restore] = useState<Row>()
   const [moduleRow, openModule] = useState<Row | undefined>(p.name === '模块接入' ? p.row : undefined)
   const [task, start] = useState('')
@@ -134,7 +137,21 @@ export default function Generator(p: EditorProps) {
   if (p.name === '生成菜单') return <MenuConfirmation {...p} />
   if (p.name === '模型管理') return <ModelManager close={p.close} />
   if (p.name === 'AI 业务设计') {
-    if (!restored) return <DesignAssistant close={p.close} apply={restore} />
+    if (pair) return <PairPreview {...p} pair={pair} />
+    if (!restored) return (
+      <DesignAssistant
+        close={p.close}
+        apply={restore}
+        saved={(result) => {
+          void cache.invalidateQueries({ queryKey: ['list', p.resource.path] })
+          if (canPreview) setPair(result)
+          else {
+            notify('主子表及关联已保存，预览需要生成代码权限')
+            p.close()
+          }
+        }}
+      />
+    )
     return <GeneratorEditor {...p} name="新增" restored={restored} saved={(row) => {
       void cache.invalidateQueries({queryKey:['list',p.resource.path]})
       mark('新增')
@@ -162,6 +179,48 @@ export default function Generator(p: EditorProps) {
   return p.name === '同步' ? <SyncTable {...p} /> : <GeneratorEditor {...p} />
 }
 
+async function requestPreview(params: Row) {
+  const result = await call<Preview>(gen + 'logs/preview', 'params', params)
+  if (!result?.fingerprint || !result.stamp || !Array.isArray(result.files) || !result.files.length)
+    throw Error('未获取到生成文件，请确认后端已升级')
+  return result
+}
+
+// 保存已提交。预览失败只回到生成配置，不能再次提交草稿。
+function PairPreview({ pair, ...props }: EditorProps & { pair: SavedRelation }) {
+  const { Panel, edition } = useUI()
+  const values = pairParameters(pair, edition)
+  const review = useQuery({
+    queryKey: ['saved-pair-preview', pair.main.id, edition],
+    queryFn: () => requestPreview(values),
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })
+  if (review.isPending) return (
+    <Panel title="生成代码" close={props.close}>
+      <p role="status">主子表及关联已保存，正在预览代码…</p>
+    </Panel>
+  )
+  return (
+    <Editor
+      {...props}
+      name="生成代码"
+      row={pair.main}
+      initial={{
+        values,
+        templates: relationTemplates,
+        preview: review.data,
+        savedChild: pair.detail,
+        previewError: review.error?.message,
+      }}
+      error={null}
+      retry={() => void review.refetch()}
+    />
+  )
+}
+
 function GeneratorEditor(p: EditorProps & { restored?: Row; saved?: (row: Row) => void; guided?: boolean }) {
   const { edition } = useUI()
   const { row, name, resource: r } = p
@@ -171,9 +230,10 @@ function GeneratorEditor(p: EditorProps & { restored?: Row; saved?: (row: Row) =
     queryFn: async () => {
       if (name === '导入表') return { tables: list(await call(gen + 'table/getTables')) }
       if (name === '生成代码') {
-        const [values, templates] = await Promise.all([
+        const [values, templates, link] = await Promise.all([
           call<Row>(gen + 'logs/getByTableId', 'get', { tableId: row.id }),
           call(gen + 'template/findPage', 'get', { tableType_EQ: row.tableType, pageSize: 200, pageNo: 1 }),
+          p.restored ? null : call<Row | null>(gen + 'design/relation/get', 'get', { tableId: row.id }),
         ])
         return {
           values: {
@@ -183,6 +243,11 @@ function GeneratorEditor(p: EditorProps & { restored?: Row; saved?: (row: Row) =
             ...(p.guided && row.tableName === 'biz_customer' ? { moduleName:'crm',subModuleName:'customer' } : {}),
             ...values,
             ...(p.guided && !values?.templateId ? {templateId:list(templates).find(t=>t.tempName===(edition==='arco'?'ReactArcoDesign':'ReactAntDesign'))?.id} : {}),
+            ...(link?.childTableId && link.foreignKey ? {
+              ...(!values?.id ? relationDefaults({ tableName: row.tableName, comments: row.comments || row.tableName }, edition) : {}),
+              childTableId: link.childTableId,
+              foreignKey: link.foreignKey,
+            } : {}),
             ...p.restored,
             tableId: row.id,
             tableType: row.tableType,
@@ -241,9 +306,9 @@ function Editor({
 }: EditorProps & { initial?: Row; error: Error | null; retry: () => void }) {
   const [term, search] = useState(''),
     [full, fullscreen] = useState(false),
-    [review, preview] = useState<Preview>(),
+    [review, preview] = useState<Preview | undefined>(initial?.preview),
     [relation, configure] = useState(false),
-    [selected, select] = useState<number[]>([]),
+    [selected, select] = useState<number[]>(() => initial?.preview?.files.map((_: unknown, i: number) => i) ?? []),
     [local, setLocal] = useState<Comparison[]>(),
     directory = useRef<File[]>(),
     excluded = useRef(new Set<string>()),
@@ -266,7 +331,8 @@ function Editor({
     queryFn: () => call<Row>(gen + 'table/get', 'get', { id: data.childTableId }),
     staleTime: 30000,
   })
-  const childName = linked.data?.tableName || data.childTableId
+  const childName = linked.data?.tableName ||
+    (initial?.savedChild?.id === data.childTableId && initial?.savedChild?.tableName) || data.childTableId
   const edit = ['编辑', '新增'].includes(name)
   const key = 'detailList',
     items = list(data[key]),
@@ -409,9 +475,7 @@ function Editor({
           ].map((k) => [k, data[k]]),
         )
         if (!review) {
-          const result = await call<Preview>(gen + 'logs/preview', 'params', params)
-          if (!result?.fingerprint || !result.stamp || !Array.isArray(result.files) || !result.files.length)
-            throw Error('未获取到生成文件，请确认后端已升级')
+          const result = await requestPreview(params)
           await matchDirectory(result, directory.current)
           set(data)
           preview(result)
@@ -472,6 +536,12 @@ function Editor({
         <div className="wizard-steps">
           <Steps current={review ? 1 : 0} items={['配置生成参数', '预览与下载']} />
         </div>
+      )}
+      {initial.savedChild && (
+        <p role="status" className="gen-note">
+          主子表及关联已保存，未创建业务表
+          {initial.previewError && !review && !draft && '。预览失败，请核对参数后重试。' + initial.previewError}
+        </p>
       )}
       {relation ? (
         <>

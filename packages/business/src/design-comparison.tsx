@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useUI, useWide } from './ui'
-import type { Change } from './design-revision'
+import { changeId, type Change } from './design-revision'
 
 export function DesignComparison({
   changes,
@@ -25,7 +25,7 @@ export function DesignComparison({
         </strong>
         <Button
           link
-          onClick={() => select(new Set(changes.filter((c) => c.kind !== '删除').map((c) => c.field.name)))}
+          onClick={() => select(new Set(changes.filter((c) => c.kind !== '删除').map(changeId)))}
         >
           只选新增和修改
         </Button>
@@ -33,33 +33,42 @@ export function DesignComparison({
           清空选择
         </Button>
       </div>
-      {changes.slice(page * size, (page + 1) * size).map(({ field, kind, details }) => (
-        <label key={field.name} className="design-delta">
-          <input
-            type="checkbox"
-            aria-label={kind + ' ' + field.label}
-            checked={selected.has(field.name)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.stopPropagation()
-            }}
-            onChange={(e) => {
-              const next = new Set(selected)
-              if (e.target.checked) next.add(field.name)
-              else next.delete(field.name)
-              select(next)
-            }}
-          />
-          <span className={kind === '删除' ? 'danger-text' : 'muted'}>{kind}</span>
-          <span>
-            <strong>{field.label}</strong> <span className="muted">{field.name}</span>
-          </span>
-          <span className="design-values">
-            {details.map((item) => (
-              <span key={item}>{item}</span>
-            ))}
-          </span>
-        </label>
-      ))}
+      {changes.slice(page * size, (page + 1) * size).map((change) => {
+        const { field, kind, details, scope } = change
+        const id = changeId(change)
+        const table = scope === 'detail' ? '子表 ' : scope === 'main' ? '主表 ' : ''
+        return (
+          <label key={id} className="design-delta">
+            <input
+              type="checkbox"
+              aria-label={kind + ' ' + table + field.label}
+              checked={selected.has(id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.stopPropagation()
+              }}
+              onChange={(e) => {
+                const next = new Set(selected)
+                if (e.target.checked) next.add(id)
+                else next.delete(id)
+                select(next)
+              }}
+            />
+            <span className={kind === '删除' ? 'danger-text' : 'muted'}>{kind}</span>
+            <span>
+              <strong>
+                {table}
+                {field.label}
+              </strong>{' '}
+              <span className="muted">{field.name}</span>
+            </span>
+            <span className="design-values">
+              {details.map((item) => (
+                <span key={item}>{item}</span>
+              ))}
+            </span>
+          </label>
+        )
+      })}
       {pages > 1 && (
         <div className="wizard-pager">
           <button type="button" title="上一页变更" disabled={!page} onClick={() => turn((page - 1) * size)}>

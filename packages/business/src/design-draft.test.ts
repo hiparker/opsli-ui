@@ -111,3 +111,41 @@ test('向导映射枚举等值筛选和可修改的校验规则', () => {
   expect(validationFor({ ...customer, label: '折扣率', type: 'decimal' })).toBe('')
   expect(validationFor({ ...customer, type: 'int' })).toBe('IS_INTEGER')
 })
+
+test('主子表按表定位错误，关联字段隐式提供且不能重复录入', () => {
+  const detail = {
+    tableName: 'biz_contact',
+    comments: '联系人',
+    foreignKey: 'customer_id',
+    fields: [customer],
+  }
+  const pair = { ...table, detail }
+  expect(draftIssue(pair)).toBeUndefined()
+  expect(() => wizardValues(pair)).toThrow()
+  expect(
+    draftIssue({ ...pair, detail: { ...detail, fields: [{ ...customer, name: 'org_ids' }] } })?.message,
+  ).toContain('保留')
+  expect(draftIssue({ ...pair, tableName: 'class' })?.target).toBe('tableName')
+  for (const foreignKey of ['', 'id', 'org_ids', 'ts', 'class', 'sys_id', 'customer_name', 'a-b']) {
+    expect(draftIssue({ ...pair, detail: { ...detail, foreignKey } })).toMatchObject({
+      scope: 'detail',
+      target: 'foreignKey',
+    })
+  }
+  expect(
+    draftIssue({ ...pair, detail: { ...detail, foreignKey: 'c_1', fields: [{ ...customer, name: 'c1' }] } })
+      ?.message,
+  ).toContain('冲突')
+  expect(draftIssue({ ...pair, detail: { ...detail, tableName: 'bizcustomer' } })?.target).toBe('tableName')
+  expect(draftIssue({ ...pair, fields: [{ ...customer, required: true, inForm: false }] })).toMatchObject({
+    scope: 'main',
+    index: 0,
+  })
+  expect(
+    draftIssue({ ...pair, detail: { ...detail, fields: [{ ...customer, inForm: false }] } })?.message,
+  ).toContain('可编辑')
+  expect(draftIssue({ ...pair, detail: { ...detail, fields: [customer, customer] } })).toMatchObject({
+    scope: 'detail',
+    index: 1,
+  })
+})

@@ -20,7 +20,15 @@ export type DraftField = {
   dictionary: string
   options?: Choice[]
 }
-export type TableDraft = { tableName: string; comments: string; fields: DraftField[] }
+export type DraftTable = { tableName: string; comments: string; fields: DraftField[] }
+export type TableDraft = DraftTable & { detail?: DraftTable & { foreignKey: string } }
+export type Scope = 'main' | 'detail'
+type Issue = {
+  message: string
+  index?: number
+  control?: 'label' | 'name' | 'type' | 'dictionary'
+  target?: 'comments' | 'tableName' | 'foreignKey'
+}
 
 export function newField(): DraftField {
   return {
@@ -97,34 +105,83 @@ function validName(name: string) {
   )
 }
 
-export function draftIssue(draft: TableDraft) {
-  if (!draft.comments.trim()) return { message: '请填写表描述' }
-  if (!validName(draft.tableName)) return { message: '请用小写字母开头的英文表名，可含数字和单下划线' }
-  if (!draft.fields.length || draft.fields.length > 30) return { message: '请配置 1 至 30 个业务字段' }
+const reserved = new Set([
+  ...protectedWizardNames,
+  ...(
+    'tenant_id org_id org_id_group parent_id serial_version_uid user_id role_id permissions password token is_admin delected ' +
+    'select from where order group index key table limit primary insert update delete join values column desc as by rank ' +
+    'abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while true false null'
+  ).split(' '),
+])
+export function subModuleName(tableName: string) {
+  const name = tableName
+    .replace(/^biz_/, '')
+    .replace(/[^a-z]/g, '')
+    .slice(0, 40)
+  return name && !reserved.has(name) ? name : 'records'
+}
+const relationReserved = new Set(['ts', 'org_ids'])
+const property = (value: string) => value.replace(/_(?=[0-9])/g, '')
+const validLabel = (value: string) =>
+  /^[\p{Script=Han}a-zA-Z0-9][\p{Script=Han}a-zA-Z0-9 _（）()·-]{0,59}$/u.test(value) &&
+  value === value.trim()
+
+export function draftIssue(draft: TableDraft): (Issue & { scope: Scope }) | undefined {
+  const child = draft.detail
+  const main = tableIssue(draft, !!child)
+  if (main) return { ...main, scope: 'main', message: (child ? '主表 · ' : '') + main.message }
+  if (!child) return
+  const detail = tableIssue(child, true)
+  if (detail) return { ...detail, scope: 'detail', message: '子表 · ' + detail.message }
+  if (draft.tableName.replaceAll('_', '') === child.tableName.replaceAll('_', ''))
+    return { scope: 'detail', target: 'tableName', message: '主子表名转换成 Java 类名后不能相同' }
+  const key = child.foreignKey
+  if (!key || !validName(key) || reserved.has(key) || relationReserved.has(key))
+    return {
+      scope: 'detail',
+      target: 'foreignKey',
+      message: '子表关联字段须为非保留的小写英文名称，可含数字和单下划线',
+    }
+  if (child.fields.some((f) => property(f.name) === property(key)))
+    return { scope: 'detail', target: 'foreignKey', message: '子表关联字段与业务字段冲突，请勿重复添加' }
+  if (!child.fields.some((f) => f.inForm))
+    return { scope: 'detail', index: 0, message: '子表至少需要一个可编辑的业务字段' }
+}
+
+function tableIssue(draft: DraftTable, relations: boolean): Issue | undefined {
+  if (!validLabel(draft.comments)) return { target: 'comments', message: '请填写有效的表描述' }
+  if (reserved.has(draft.tableName)) return { target: 'tableName', message: '表名为系统保留名，请更换' }
+  if (!validName(draft.tableName))
+    return { target: 'tableName', message: '请用小写字母开头的英文表名，可含数字和单下划线' }
+  if (!draft.fields?.length || draft.fields.length > 30) return { message: '请配置 1 至 30 个业务字段' }
   const names = new Set<string>()
   for (const [index, field] of draft.fields.entries()) {
     // 与后端一致，避免字段名转换成 Java 属性后重名
-    const property = field.name.replace(/_(?=[0-9])/g, '')
-    const message = !field.label.trim()
-      ? '请填写字段描述'
-      : !validName(field.name)
-        ? '请填写小写英文的字段名，可含数字和单下划线'
-        : protectedWizardNames.has(field.name) || ['tenant_id', 'org_id', 'parent_id'].includes(field.name)
-          ? '请更换系统保留字段名'
-          : names.has(property)
-            ? '字段名重复'
-            : !Object.hasOwn(fieldTypes, field.type)
-              ? '请选择字段类型'
-              : field.dictionary && !validName(field.dictionary)
-                ? '请检查字典编号'
-                : ''
-    if (message) return { index, message: '第 ' + (index + 1) + ' 行' + message }
-    names.add(property)
+    const issue = (control: Issue['control'], text: string): Issue => ({
+      index,
+      control,
+      message: '第 ' + (index + 1) + ' 行' + text,
+    })
+    if (!validLabel(field.label)) return issue('label', '请填写有效的字段描述')
+    if (!validName(field.name)) return issue('name', '请填写小写英文的字段名，可含数字和单下划线')
+    if (reserved.has(field.name) || (relations && relationReserved.has(field.name)))
+      return issue('name', '请更换系统保留字段名')
+    if (names.has(property(field.name))) return issue('name', '字段名重复')
+    if (!Object.hasOwn(fieldTypes, field.type)) return issue('type', '请选择字段类型')
+    if (
+      field.dictionary &&
+      (field.type !== 'varchar' || !validName(field.dictionary) || reserved.has(field.dictionary))
+    )
+      return issue('dictionary', '请检查字典编号')
+    if ((field.required && !field.inForm) || (field.query && !field.inList))
+      return issue('label', '必填字段须显示在表单，查询字段须显示在列表')
+    names.add(property(field.name))
   }
 }
 
 // 仅带入白名单中的业务设置。新表的主键、审计列、同步状态均不能由模型指定。
 export function wizardValues(draft: TableDraft) {
+  if (draft.detail) throw Error('主子表不能带入单表向导')
   const flag = (value: boolean) => (value ? '1' : '0')
   const columns = draft.fields.map((f, i) => {
     const [, javaType, fieldLength, control] = fieldTypes[f.type]

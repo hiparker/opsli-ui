@@ -93,7 +93,14 @@ export function GenerationPreview({
         )}
         {!summary && changes && select && compare && (
           <div className="gp-increment">
-            <button type="button" disabled={busy} onClick={() => select(changes.indices)}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                select(changes.indices)
+                if (changes.indices.length) changeFile(changes.indices[0])
+              }}
+            >
               仅选增量
             </button>
             <button type="button" disabled={busy} onClick={() => select(files.map((_, i) => i))}>

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { newField, draftIssue } from './design-draft'
-import { compareDrafts, emptyHistory, mergeDraft, recordDraft, travel } from './design-revision'
+import { changeId, compareDrafts, emptyHistory, mergeDraft, recordDraft, travel } from './design-revision'
 
 const number = { ...newField(), name: 'invoice_no', label: '票号' }
 const notes = { ...newField(), name: 'notes', label: '备注', type: 'text' as const }
@@ -75,4 +75,33 @@ test('只改选项也展示存储值差异，允许逐项采纳', () => {
   expect(changes[0].details).toEqual(['选项 普通 (A)、专用 (B) → 普通 (A)、专用 (C)'])
   expect(mergeDraft(current, changes, new Set()).fields).toEqual([before])
   expect(mergeDraft(current, changes, new Set([before.name])).fields).toEqual([after])
+})
+test('同名字段独立采纳，撤销恢复保留关联和两表手工修改', () => {
+  const pair = {
+    ...base,
+    detail: { tableName: 'biz_item', comments: '商品明细', foreignKey: 'invoice_id', fields: [notes] },
+  }
+  const next = {
+    ...pair,
+    fields: [number, { ...notes, required: true }],
+    detail: { ...pair.detail, fields: [{ ...notes, label: '明细备注' }, paid] },
+  }
+  const changes = compareDrafts(pair, next)
+  expect(changes.map(changeId)).toEqual(['main:notes', 'detail:notes', 'detail:paid'])
+  const accepted = mergeDraft(pair, changes, new Set(['detail:notes']))
+  expect(accepted.fields).toEqual(pair.fields)
+  expect(accepted.detail?.fields).toEqual([next.detail.fields[0]])
+  const timeline = recordDraft(recordDraft(emptyHistory, { draft: pair }), {
+    draft: accepted,
+    scope: 'detail',
+  })
+  const undo = travel(timeline, -1)
+  expect(undo.entries[undo.index].draft).toEqual(pair)
+  expect(travel(undo, 1)).toEqual(timeline)
+  expect(() => compareDrafts(pair, base)).toThrow()
+  expect(() =>
+    compareDrafts(pair, { ...pair, detail: { ...pair.detail, foreignKey: 'other_id' } }),
+  ).toThrow()
+  const replace = compareDrafts(pair, { ...pair, detail: { ...pair.detail, fields: [paid] } })
+  expect(draftIssue(mergeDraft(pair, replace, new Set(['detail:notes'])))?.scope).toBe('detail')
 })
