@@ -62,7 +62,7 @@ async function setup(page: Page, edition: string) {
       ],
       getPerms: ['200'],
       getDictListByCode: [],
-      getOrg: [],
+      getProfileNames: { roleNames: [], orgNames: [] },
     }
     await r.fulfill({ json: { code: 0, data: data[action] } })
   })
@@ -560,4 +560,81 @@ test('宽屏组织筛选保存后可在窄屏恢复，权限移除后拒绝应�
   await page.reload()
   await main.getByText(/^常用筛选/).click()
   await expect(page.getByLabel('应用研发成员')).toBeDisabled()
+})
+
+test('租户菜单只展示获授权业务页，撤权后直达地址也不加载数据', async ({ page }, info) => {
+  await page.addInitScript((k) => localStorage.setItem(k, 'mock'), 'opsli-' + info.project.name + '-session')
+  let assigned = true
+  let queries = 0
+  await page.route('**/opsli-boot/**', async (r) => {
+    const path = new URL(r.request().url()).pathname
+    if (path.endsWith('/gentest/carinfo/findPage')) queries++
+    const data: Record<string, unknown> = {
+      getInfo: { ...testUser, tenantId: '8', perms: ['gentest_carinfo_select'] },
+      findMenuTree: [
+        testMenus[0],
+        {
+          title: '测试模块',
+          component: 'Layout',
+          path: '/gentest',
+          children: assigned
+            ? [{ path: 'carinfo', component: 'views/modules/gentest/carinfo/index', title: '汽车信息' }]
+            : [],
+        },
+      ],
+      unread: 0,
+      findPage: { total: 1, rows: [{ id: '9', carBrand: '示例车牌' }] },
+    }
+    await r.fulfill({ json: { code: 0, data: data[path.split('/').pop()!] } })
+  })
+  await page.goto('/#/gentest/carinfo')
+  const nav = page.locator('.sidebar')
+  await expect(nav.getByText('测试模块', { exact: true })).toBeVisible()
+  await expect(nav.getByText('汽车信息', { exact: true })).toBeVisible()
+  await expect(nav.getByText('业务测试', { exact: true })).toHaveCount(0)
+  await expect(page.locator('main.content')).toContainText('示例车牌')
+  await expect(page.getByRole('button', { name: '智能统计' })).toBeVisible()
+  await expect(page.getByText('智能导入', { exact: true })).toHaveCount(0)
+  const before = queries
+  expect(before).toBeGreaterThan(0)
+  assigned = false
+  await page.reload()
+  await expect(page.getByText('404 · 未找到页面')).toBeVisible()
+  await expect(nav.getByText('测试模块', { exact: true })).toHaveCount(0)
+  expect(queries).toBe(before)
+})
+
+test('个人中心展示真实角色与直接所属组织，未分配、失败重试和窄屏多值', async ({ page }, info) => {
+  await page.addInitScript((k) => localStorage.setItem(k, 'mock'), 'opsli-' + info.project.name + '-session')
+  let attempts = 0
+  await page.route('**/opsli-boot/**', async (r) => {
+    const action = new URL(r.request().url()).pathname.split('/').pop()!
+    if (action === 'getProfileNames' && ++attempts === 2)
+      return r.fulfill({ json: { code: 500, msg: '暂时不可用' } })
+    const data: Record<string, unknown> = {
+      getInfo: { ...testUser, tenantId: '8', roles: ['1111'] },
+      findMenuTree: [testMenus[0]],
+      unread: 0,
+      getProfileNames:
+        attempts === 1
+          ? { roleNames: ['默认租户角色'], orgNames: [] }
+          : { roleNames: ['业务专员', '审核员'], orgNames: ['运营中心', '审核组'] },
+    }
+    await r.fulfill({ json: { code: 0, data: data[action] } })
+  })
+  await page.goto('/#/personal/center')
+  const meta = page.locator('.profile-meta-list')
+  const role = meta.locator('.profile-role-tags')
+  const org = meta.locator('dd').last()
+  await expect(role).toHaveText('默认租户角色')
+  await expect(org).toHaveText('未分配')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await expect(org).not.toContainText('未分配')
+  await org.getByRole('button', { name: '重新加载' }).click()
+  await expect(role).toContainText('业务专员')
+  await expect(role).toContainText('审核员')
+  await expect(org).toHaveText('运营中心 / 审核组')
+  await expect(meta).not.toContainText('1111')
+  expect(await meta.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy()
 })
