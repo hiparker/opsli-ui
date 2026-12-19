@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { account, api, bootstrap, call, sendCode } from '@opsli/api'
 import { notify, useSession } from '@opsli/core'
-import { parseFields, validate, validateAll, list, type Row, type Field } from '@opsli/shared'
+import { parseFields, validate, validateAll, type Row, type Field } from '@opsli/shared'
 import { Fields, focusInvalid, useTask, useUI, Segments } from './ui'
 import { CodeButton } from './login'
 import Avatar, { Face } from './avatar'
@@ -145,7 +145,10 @@ export default function Profile() {
     [draft, edit] = useState<Row>(),
     [errors, mark] = useState<Record<string, string>>({}),
     profileBox = useRef<HTMLDivElement>(null)
-  const org = useQuery({ queryKey: ['my-org'], queryFn: () => call(account + 'getOrg') })
+  const names = useQuery({
+    queryKey: ['profile-names', user.id, user.switchTenantUserId, user.switchTenantId],
+    queryFn: () => call<{ roleNames: string[]; orgNames: string[] }>(account + 'getProfileNames'),
+  })
   const close = () => open(-1),
     done = async () => {
       await bootstrap()
@@ -164,19 +167,15 @@ export default function Profile() {
   const changed =
     !!draft && fields.some((f) => (draft[f.key] ?? '') !== (user[f.key as keyof typeof user] ?? ''))
 
-  const rawRoles = user.roleNames ?? user.roles
-  const roleList = Array.isArray(rawRoles)
-    ? rawRoles.map(String).filter(Boolean)
-    : typeof rawRoles === 'string'
-      ? rawRoles
-          .split(/[,，、]/)
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : []
-
-  const orgText = list(org.data)
-    .map((o) => o.orgName)
-    .join(' / ') || org.data?.orgName || '未分配'
+  const roleList = names.data?.roleNames ?? []
+  const orgText = names.data?.orgNames.join(' / ') || '未分配'
+  const status = names.isError ? (
+    <button type="button" className="query-more" onClick={() => names.refetch()}>
+      重新加载
+    </button>
+  ) : names.isPending ? (
+    <span className="muted">加载中…</span>
+  ) : null
 
   const boundCount = 1 + (user.email ? 1 : 0) + (user.mobile ? 1 : 0)
   const securityRatio = Math.round((boundCount / 3) * 100)
@@ -261,21 +260,22 @@ export default function Profile() {
                 <span>角色身份</span>
               </dt>
               <dd className="profile-role-tags">
-                {roleList.length ? (
-                  roleList.map((r) =>
-                    Tag ? (
-                      <Tag key={r} tone="brand">
-                        {r}
-                      </Tag>
-                    ) : (
-                      <span className="role-chip" key={r}>
-                        {r}
-                      </span>
-                    ),
-                  )
-                ) : (
-                  <span className="muted">未分配</span>
-                )}
+                {status ??
+                  (roleList.length ? (
+                    roleList.map((r) =>
+                      Tag ? (
+                        <Tag key={r} tone="brand">
+                          {r}
+                        </Tag>
+                      ) : (
+                        <span className="role-chip" key={r}>
+                          {r}
+                        </span>
+                      ),
+                    )
+                  ) : (
+                    <span className="muted">未分配</span>
+                  ))}
               </dd>
             </div>
             <div>
@@ -283,17 +283,7 @@ export default function Profile() {
                 <Building2 size={14} />
                 <span>所属组织</span>
               </dt>
-              <dd>
-                {org.isError ? (
-                  <button type="button" className="query-more" onClick={() => org.refetch()}>
-                    重新加载组织
-                  </button>
-                ) : org.isPending ? (
-                  <span className="muted">加载中…</span>
-                ) : (
-                  orgText
-                )}
-              </dd>
+              <dd>{status ?? orgText}</dd>
             </div>
           </dl>
 

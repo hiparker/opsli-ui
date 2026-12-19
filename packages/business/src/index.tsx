@@ -531,7 +531,7 @@ function Shell({ pages, pref, set }: { pages: Pages; pref: Pref; set: (p: Pref) 
       : current?.key === 'index/index'
         ? 'recent'
         : current?.key === 'personal'
-          ? 'my-org'
+          ? 'profile-names'
           : current?.key.includes('monitor')
             ? 'system-info'
             : 'settings'
