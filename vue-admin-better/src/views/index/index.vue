@@ -1686,6 +1686,14 @@
             content: "发布3.2.1",
             timestamp: "2026-12-19",
           },
+          {
+            content: "React 双前端支持 AI 主子表设计、一键保存关联与代码预览，开发工具限平台开发人员使用，单表和主子表均可启用多租户",
+            timestamp: "2026-12-19",
+          },
+          {
+            content: "发布3.2.2",
+            timestamp: "2026-12-19",
+          },
         ];
         data.map((item, index) => {
           if (index === data.length - 1) {
