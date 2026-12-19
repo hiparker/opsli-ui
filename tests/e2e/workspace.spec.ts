@@ -3,13 +3,13 @@ import { generateKeyPairSync } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { paths, testUser, testMenus } from '../../packages/testing/src'
 const fixture = process.env.OPSLI_E2E_FIXTURE
-async function enter(page: Page) {
-  const { principal, password } = JSON.parse(readFileSync(fixture!, 'utf8'))
+async function enter(page: Page, credentials = fixture!, dashboard = true) {
+  const { principal, password } = JSON.parse(readFileSync(credentials, 'utf8'))
   await page.getByPlaceholder('用户名 / 手机号 / 邮箱').fill(principal)
   await page.locator('input[type=password]').fill(password)
   await page.locator('form button[type=submit]').click()
   await expect(page.locator('.shell')).toBeVisible({ timeout: 15000 })
-  await expect(page.locator('.chart canvas').first()).toBeVisible()
+  if (dashboard) await expect(page.locator('.chart canvas').first()).toBeVisible()
 }
 async function view(page: Page, path: string) {
   await page.goto('/#' + path)
@@ -2232,7 +2232,10 @@ test('AI 业务设计保留草稿、逐页编辑和校验，确认只带入新�
   await button('确认带入向导').click()
   await expect(dialog.getByRole('alert')).toContainText('字段名重复')
   expect(checks).toBe(0)
-  await dialog.getByLabel('第 5 行字段名', { exact: true }).fill('follow_status')
+  const corrected = dialog.getByLabel('第 5 行字段名', { exact: true })
+  await expect(corrected).toBeFocused()
+  await corrected.fill('follow_status')
+  await expect(corrected).toHaveValue('follow_status')
   await button('上一步').click()
   await button('重新生成').click()
   const replaceDialog = page
@@ -2269,10 +2272,14 @@ test('AI 业务设计保留草稿、逐页编辑和校验，确认只带入新�
   ).toBeLessThanOrEqual(1)
   await button('确认带入向导').click()
   await expect(dialog.getByRole('alert')).toContainText('同名表')
+  await dialog.getByLabel('启用多租户', { exact: true }).click()
   await dialog.getByLabel('表名', { exact: true }).fill('biz_review')
   await button('确认带入向导').click()
   await expect(dialog.getByText('新增数据表')).toBeVisible()
   await expect(dialog.locator('.wizard')).toBeVisible()
+  await expect(dialog).toContainText('业务表按登录租户隔离')
+  await dialog.getByLabel('启用多租户', { exact: true }).click()
+  await expect(dialog).toContainText('普通业务表')
   await expect(dialog.locator('.wizard-row input[value="客户全称"]')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByText('放弃未保存的修改？')).toBeVisible()
@@ -2285,7 +2292,7 @@ test('AI 业务设计保留草稿、逐页编辑和校验，确认只带入新�
   await expect(main.getByText('AI 业务设计')).toHaveCount(0)
 })
 
-test('租户模型配置冲突保留输入，连接测试和记录按周期分页', async ({ page }, info) => {
+test('平台模型配置冲突保留输入，连接测试和记录按周期分页', async ({ page }, info) => {
   const path = '/design-settings'
   let setting = { model: 'alpha', version: 0, enabled: false, dailyLimit: 50, timeoutSeconds: 10 }
   let saves = 0,
@@ -2579,7 +2586,7 @@ test('模块接入沿用新表 ID，字典回退和菜单预览均须主动确�
   expect(writes).toEqual(['insert', 'confirmMenu'])
 })
 
-test('自定义模型配置加密提交、换址重填密钥，单一生成入口按租户配置调用', async ({ page }, info) => {
+test('自定义模型配置加密提交、换址重填密钥，单一生成入口按平台配置调用', async ({ page }, info) => {
   const path = '/custom-model'
   const host = 'models.example.invalid',
     endpoint = 'https://' + host
@@ -2984,4 +2991,610 @@ test('智能字典复用、校验、取消、新建及撤销恢复只生成一�
   await expect(code(2)).toHaveValue(created.code)
   await button('确认带入向导').click()
   await expect.poll(() => calls).toEqual(['draft', 'create', 'validate'])
+})
+
+test('AI 主子表按表选取差异、连续修改、校验和撤销恢复不追加请求', async ({ page }, info) => {
+  const path = '/design-pair'
+  const notes = {
+    name: 'notes',
+    label: '备注',
+    type: 'varchar',
+    required: false,
+    query: false,
+    inList: true,
+    inForm: true,
+    dictionary: '',
+  }
+  const detail = { tableName: 'biz_item', comments: '商品明细', foreignKey: 'invoice_id', fields: [notes] }
+  const draft = { tableName: 'biz_invoice', comments: '发票', fields: [notes], detail }
+  const manual = {
+    ...draft,
+    comments: '开票记录',
+    detail: { ...detail, foreignKey: 'bill_id', tableName: 'biz_line' },
+  }
+  const accepted = { ...manual, detail: { ...manual.detail, fields: [{ ...notes, label: '行备注' }] } }
+  const revised = { ...accepted, fields: [{ ...notes, label: '发票备注' }] }
+  const calls: string[] = []
+  let turns = 0
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  await page.route('**/opsli-boot/**', async (route) => {
+    const req = route.request(),
+      action = new URL(req.url()).pathname.split('/').pop()!
+    if (req.method() === 'POST' && req.url().includes('/generator/')) calls.push(action)
+    const data: Record<string, unknown> = {
+      getInfo: { ...testUser, perms: ['dev_generator_select', 'dev_generator_insert'] },
+      findMenuTree: [
+        ...testMenus,
+        { path, title: '代码生成器', component: 'views/modules/generator/table/index' },
+      ],
+      findPage: { total: 0, rows: [] },
+      unread: 0,
+      capabilities: {
+        remoteModel: true,
+        host: 'example.invalid',
+        model: 'mock',
+        version: 3,
+        relations: true,
+      },
+      draft,
+      revise: revised,
+      validate: revised,
+    }
+    if (action === 'draft')
+      expect(req.postDataJSON()).toMatchObject({
+        mode: 'remote',
+        version: 3,
+        relations: true,
+        description: expect.stringContaining('多行明细'),
+      })
+    if (action === 'revise') expect(req.postDataJSON().draft).toEqual(turns++ === 0 ? manual : accepted)
+    if (action === 'validate') expect(req.postDataJSON()).toEqual(revised)
+    await route.fulfill({ json: { code: 0, data: data[action] } })
+  })
+  const main = await view(page, path)
+  const dialog = panel(page)
+  const button = (name: string | RegExp) => dialog.getByRole('button', { name, exact: true })
+  const field = dialog.getByLabel('第 1 行字段描述')
+  const key = dialog.getByLabel('子表关联字段')
+  await main.getByText('AI 业务设计').click()
+  await button('发票与明细').click()
+  await button('生成草稿').click()
+  await expect(button(/^主表 ·/)).toHaveAttribute('aria-pressed', 'true')
+  await dialog.getByLabel('表描述', { exact: true }).fill('开票记录')
+  await key.fill('notes')
+  await button('让 AI 修改').click()
+  await expect(dialog.getByRole('alert')).toContainText('关联字段与业务字段冲突')
+  await expect(button(/^子表 ·/)).toHaveAttribute('aria-pressed', 'true')
+  await key.fill('bill_id')
+  const name = dialog.getByLabel('表名', { exact: true })
+  await name.fill(draft.tableName)
+  await button('校验主子表').click()
+  await expect(dialog.getByRole('alert')).toContainText('不能相同')
+  await name.fill('biz_line')
+  await button(/^主表 ·/).click()
+  await expect(name).toHaveValue(draft.tableName)
+  expect(calls).toEqual(['draft'])
+  await button('让 AI 修改').click()
+  await dialog.getByLabel('修改要求').fill('主表备注改发票备注，子表备注改行备注')
+  await button('预览修改').click()
+  await dialog.getByLabel('修改 主表 发票备注').uncheck()
+  await expect(dialog.getByLabel('修改 子表 行备注')).toBeChecked()
+  await button('采纳所选').click()
+  await expect(field).toHaveValue('行备注')
+  await button(/撤\s*销/).click()
+  await expect(field).toHaveValue('备注')
+  await button(/恢\s*复/).click()
+  await expect(field).toHaveValue('行备注')
+  await button(/^主表 ·/).click()
+  await expect(field).toHaveValue('备注')
+  await button('让 AI 修改').click()
+  await dialog.getByLabel('修改要求').fill('主表备注改发票备注')
+  await button('预览修改').click()
+  await button('采纳所选').click()
+  await expect(field).toHaveValue('发票备注')
+  if (process.env.OPSLI_SHOTS)
+    await page.screenshot({ path: process.env.OPSLI_SHOTS + '/' + info.project.name + '-pair.png' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await button(/^子表 ·/).click()
+  await expect(field).toHaveValue('行备注')
+  await expect(key).toHaveValue('bill_id')
+  expect(
+    await dialog.locator('.design-assistant').evaluate((e) => e.scrollWidth - e.clientWidth),
+  ).toBeLessThanOrEqual(1)
+  await button('校验主子表').click()
+  await expect(dialog).toContainText('主子表校验通过')
+  if (process.env.OPSLI_SHOTS)
+    await page.screenshot({ path: process.env.OPSLI_SHOTS + '/' + info.project.name + '-mobile.png' })
+  await button('移除子表').click()
+  await button(/^确\s*认$/).click()
+  await expect(button('确认带入向导')).toBeVisible()
+  await expect(field).toHaveValue('发票备注')
+  await button(/撤\s*销/).click()
+  await expect(field).toHaveValue('行备注')
+  await expect(key).toHaveValue('bill_id')
+  await button(/恢\s*复/).click()
+  await button('添加子表').click()
+  await expect(key).toHaveValue('invoice_id')
+  await expect(field).toHaveValue('')
+  await field.fill('数量')
+  await dialog.getByLabel('第 1 行字段名', { exact: true }).fill('amount')
+  await button(/^主表 ·/).click()
+  await expect(field).toHaveValue('发票备注')
+  await button(/^子表 ·/).click()
+  await expect(field).toHaveValue('数量')
+  await button('新增字段').click()
+  const second = dialog.getByLabel('第 2 行字段描述')
+  await second.fill('金额')
+  await button(/^主表 ·/).click()
+  await button(/撤\s*销/).click()
+  await expect(second).toHaveValue('')
+  await button(/恢\s*复/).click()
+  await expect(second).toHaveValue('金额')
+  expect(calls).toEqual(['draft', 'revise', 'revise', 'validate'])
+})
+
+for (const mode of ['成功', '预览重试', '只保存']) {
+  test('AI 关联保存与生成预览 · ' + mode, async ({ page }, info) => {
+    const path = '/design-save'
+    const item = {
+      name: 'amount',
+      label: '金额',
+      type: 'decimal',
+      required: true,
+      query: false,
+      inList: true,
+      inForm: true,
+      dictionary: '',
+    }
+    const draft = {
+      tableName: 'biz_invoice',
+      comments: '发票',
+      fields: [item],
+      detail: { tableName: 'biz_line', comments: '发票行', fields: [item], foreignKey: 'invoice_id' },
+    }
+    const parent = {
+      id: '2100000000000000001',
+      tableName: draft.tableName,
+      comments: draft.comments,
+      tableType: '0',
+    }
+    const detail = {
+      id: '2100000000000000002',
+      tableName: draft.detail.tableName,
+      comments: draft.detail.comments,
+      tableType: '0',
+    }
+    const templateId = info.project.name === 'arco' ? '2050101000000000100' : '2050101000000000200'
+    const calls: string[] = []
+    let saved = false,
+      failed = false
+    await page.addInitScript(
+      (key) => localStorage.setItem(key, 'mock'),
+      'opsli-' + info.project.name + '-session',
+    )
+    await page.route('**/opsli-boot/**', async (route) => {
+      const req = route.request(),
+        url = new URL(req.url()),
+        action = url.pathname.split('/').pop()!
+      if (req.method() === 'POST' && url.pathname.includes('/generator/')) calls.push(action)
+      const perms = ['dev_generator_select', 'dev_generator_insert']
+      if (mode !== '只保存') perms.push('dev_generator_create')
+      const data: Record<string, unknown> = {
+        getInfo: { ...testUser, perms },
+        findMenuTree: [
+          ...testMenus,
+          { path, title: '代码生成器', component: 'views/modules/generator/table/index' },
+        ],
+        findPage: saved ? { total: 2, rows: [parent, detail] } : { total: 0, rows: [] },
+        unread: 0,
+        capabilities: { localModel: true, relations: true, saveRelations: true, version: 1 },
+        draft,
+        save: { main: parent, detail, foreignKey: 'invoice_id' },
+        list: [],
+        get: {
+          ...detail,
+          columnList: [{ fieldName: 'invoice_id', javaType: 'String', fieldType: 'bigint' }],
+        },
+        preview: {
+          stamp: '20260101000000',
+          fingerprint: 'verified',
+          changes: ['SAME', 'CHANGED'],
+          files: [
+            { path: 'server/BizInvoice.java', content: 'class BizInvoice {}' },
+            { path: 'web/resource.ts', content: 'export const resource = {}' },
+          ],
+        },
+      }
+      if (action === 'save') {
+        expect(url.pathname).toContain('/design/relation/save')
+        expect(req.postDataJSON()).toEqual(mode === '预览重试' ? { ...draft, multiTenant: true } : draft)
+        if (mode === '成功' && !failed) {
+          failed = true
+          return route.fulfill({ json: { code: 50181, msg: '子表名已存在，请更换或刷新列表' } })
+        }
+        saved = true
+      }
+      if (action === 'preview') {
+        expect(saved).toBe(true)
+        expect(Object.fromEntries(url.searchParams)).toMatchObject({
+          tableId: parent.id,
+          childTableId: detail.id,
+          foreignKey: 'invoice_id',
+          moduleName: 'biz',
+          subModuleName: 'invoice',
+          templateId,
+        })
+        if (mode === '预览重试' && !failed) {
+          failed = true
+          return route.fulfill({ json: { code: 50149, msg: '模板暂不可用' } })
+        }
+      }
+      if (url.pathname.endsWith('/design/relation/get')) {
+        expect(url.searchParams.get('tableId')).toBe(parent.id)
+        data.get = { childTableId: detail.id, foreignKey: 'invoice_id' }
+      }
+      if (url.pathname.endsWith('/template/findPage'))
+        data.findPage = {
+          total: 1,
+          rows: [
+            {
+              id: templateId,
+              tempName: info.project.name === 'arco' ? 'ReactArcoDesign' : 'ReactAntDesign',
+            },
+          ],
+        }
+      if (action === 'create' || action === 'sync' || action === 'confirmMenu') calls.push('unexpected')
+      await route.fulfill({ json: { code: 0, data: data[action] } })
+    })
+    const main = await view(page, path)
+    await main.getByText('AI 业务设计').click()
+    const dialog = panel(page)
+    const button = (name: string | RegExp) => dialog.getByRole('button', { name, exact: true })
+    await button('发票与明细').click()
+    await button('生成草稿').click()
+    if (mode === '预览重试') {
+      await dialog.getByLabel('启用多租户', { exact: true }).click()
+      await expect(dialog).toContainText('主表和子表按登录租户隔离')
+    }
+    const save = button(mode === '只保存' ? '保存主子表' : '保存并预览代码')
+    await save.click()
+    await expect(dialog).toContainText('biz_invoice.id → biz_line.invoice_id')
+    await button(/^取\s*消$/).click()
+    await expect(save).toBeVisible()
+    expect(calls).toEqual(['draft'])
+    async function commit() {
+      await save.click()
+      await button(/^确\s*认$/).click()
+    }
+    await commit()
+    if (mode === '只保存') {
+      await expect(dialog).toHaveCount(0)
+      await expect(main.getByText('biz_line', { exact: true })).toBeVisible()
+      expect(calls).toEqual(['draft', 'save'])
+      return
+    }
+    if (mode === '成功') {
+      await expect(dialog.getByRole('alert')).toContainText('子表名已存在')
+      await expect(dialog.getByLabel('子表关联字段')).toHaveValue('invoice_id')
+      expect(calls).toEqual(['draft', 'save'])
+      await commit()
+    } else {
+      await expect(dialog).toContainText('主子表及关联已保存')
+      await expect(dialog).toContainText('模板暂不可用')
+      await expect(dialog).toContainText('biz_invoice.id → biz_line.invoice_id')
+      await button('下一步').click()
+    }
+    await expect(dialog).toContainText('代码预览 · 2')
+    await expect(dialog).toContainText('已选 2 / 2')
+    await button('仅选增量').click()
+    await expect(dialog).toContainText('已选 1 / 2')
+    await expect(dialog.getByLabel('生成源码', { exact: true })).toContainText('export const resource')
+    await expect(dialog.getByLabel('生成 web/resource.ts')).toBeChecked()
+    await button('全选').click()
+    await button('参数核对').click()
+    await expect(dialog).toContainText('biz_invoice.id → biz_line.invoice_id')
+    if (process.env.OPSLI_SHOTS && mode === '成功')
+      await page.screenshot({ path: process.env.OPSLI_SHOTS + '/' + info.project.name + '-linked.png' })
+    await button('上一步').click()
+    await expect(dialog.getByLabel('子模块名', { exact: true })).toHaveValue('invoice')
+    await expect(dialog).toContainText('biz_invoice.id → biz_line.invoice_id')
+    expect(calls).toEqual(
+      mode === '成功' ? ['draft', 'save', 'save', 'preview'] : ['draft', 'save', 'preview', 'preview'],
+    )
+    if (mode === '成功') {
+      await page.keyboard.press('Escape')
+      const row = main.getByRole('row').filter({ hasText: 'biz_invoice' })
+      await rowAction(page, row, '生成代码')
+      await expect(dialog).toContainText('biz_invoice.id → biz_line.invoice_id')
+      await expect(dialog.getByLabel('子模块名', { exact: true })).toHaveValue('invoice')
+      expect(calls).toEqual(['draft', 'save', 'save', 'preview'])
+    }
+  })
+}
+
+test('生成发票页面的明细维护、跨单拦截和主表删除保护', async ({ page, browser }, info) => {
+  test.skip(!writes || process.env.OPSLI_INVOICE !== 'yes', '限已安装发票样例的隔离库')
+  await page.goto('/')
+  await enter(page)
+  const main = await view(page, '/biz/invoice')
+  const upgraded = process.env.OPSLI_INVOICE_DELTA === 'yes'
+  const key = 'INV' + Date.now()
+  const row = (suffix: string) =>
+    main
+      .locator('tbody tr')
+      .filter({ hasText: key + suffix })
+      .first()
+  const drawer = page.locator('.opsli-drawer:visible')
+  const modal = page.locator('.arco-modal:visible,.ant-modal:visible').last()
+  const line = (amount: string) => drawer.locator('tbody tr').filter({ hasText: amount }).first()
+  for (const suffix of ['A', 'B']) {
+    await main.getByText('新增', { exact: true }).first().click()
+    await modal.getByPlaceholder('发票号码').fill(key + suffix)
+    const date = modal.getByRole('textbox', { name: '开票日期' })
+    await date.fill('2026-03-18')
+    await date.press('Enter')
+    await save(page)
+    await expect(row(suffix)).toBeVisible()
+  }
+  async function open(suffix: string) {
+    const loaded = page.waitForResponse(
+      (r) => r.url().includes('/details/') && r.url().includes('/findPage'),
+    )
+    await rowAction(page, row(suffix), '关联明细')
+    await expect(drawer).toContainText(key + suffix)
+    return loaded
+  }
+  async function closeDrawer() {
+    await page.keyboard.press('Escape')
+    await expect(drawer).toHaveCount(0)
+  }
+  async function add(amount: string) {
+    await drawer.getByText('新增', { exact: true }).click()
+    await expect(modal.getByText('主表编号')).toHaveCount(0)
+    await modal.locator('[aria-label="数量"]').fill('2')
+    await modal.getByPlaceholder('金额').fill(amount)
+    if (upgraded) await modal.getByPlaceholder('行备注').fill('明细 ' + amount)
+    await modal.getByRole('button', { name: /保\s*存/ }).click()
+    await expect(line(amount)).toBeVisible()
+    await expect(modal).toHaveCount(0)
+  }
+  const a = await open('A')
+  await add('18.25')
+  await add('30.55')
+  await rowAction(page, line('18.25'), '详情')
+  await expect(modal.locator('dd')).toHaveText(upgraded ? ['2', '18.25', '明细 18.25'] : ['2', '18.25'])
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+  await rowAction(page, line('18.25'), '编辑')
+  await modal.getByPlaceholder('金额').fill('19.75')
+  if (upgraded) await modal.getByPlaceholder('行备注').fill('调整后')
+  await modal.getByRole('button', { name: /保\s*存/ }).click()
+  await expect(line('19.75')).toBeVisible()
+  if (upgraded) await expect(line('19.75')).toContainText('调整后')
+  await expect(modal).toHaveCount(0)
+  if (process.env.OPSLI_SHOTS)
+    await page.screenshot({ path: process.env.OPSLI_SHOTS + '/' + info.project.name + '-invoice.png' })
+  await closeDrawer()
+  const b = await open('B')
+  expect((await b.json()).data.rows).toHaveLength(0)
+  await expect(line('19.75')).toHaveCount(0)
+  const headers = { 'T-Authorization': (await a.request().headerValue('t-authorization'))! }
+  const api = async (url: URL, data?: object, auth = headers) => {
+    const response = await page.request.fetch(url.href, {
+      headers: auth,
+      method: data ? 'POST' : 'GET',
+      data,
+    })
+    return response.json()
+  }
+  const first = new URL(a.url()),
+    second = new URL(b.url())
+  const records = (await api(first)).data.rows
+  expect(records).toHaveLength(2)
+  const source = records[0],
+    other = second.pathname.split('/').at(-2)!
+  expect(source.invoiceId).not.toBe(other)
+  if (process.env.OPSLI_TENANT_FIXTURE) {
+    const tenant = await browser.newPage({ baseURL: info.project.use.baseURL })
+    try {
+      await tenant.goto('/')
+      const loaded = tenant.waitForRequest(
+        (r) => r.url().includes('/opsli-boot/api/') && !!r.headers()['t-authorization'],
+      )
+      await enter(tenant, process.env.OPSLI_TENANT_FIXTURE, false)
+      const auth = { 'T-Authorization': (await loaded).headers()['t-authorization'] }
+      expect((await api(new URL('../../findPage?pageNo=1&pageSize=10', first), undefined, auth)).code).toBe(0)
+      expect((await api(first, undefined, auth)).code).toBe(50150)
+      expect((await api(new URL('get?id=' + source.id, first), undefined, auth)).code).toBe(50150)
+      for (const action of ['insert', 'update', 'del?id=' + source.id]) {
+        expect((await api(new URL(action, first), source, auth)).code).toBe(50150)
+      }
+      expect((await api(new URL('../../del?id=' + source.invoiceId, first), {}, auth)).code).toBe(50150)
+      expect((await api(first)).data.rows).toHaveLength(2)
+    } finally {
+      await tenant.close()
+    }
+  }
+  expect((await api(new URL('get?id=' + source.id + 'x', first))).code).toBe(50150)
+  expect(
+    (await api(new URL('update', first), { ...source, version: source.version + 1, quantity: 17 })).code,
+  ).toBe(10107)
+  expect((await api(new URL('get?id=' + source.id, first))).data.quantity).toBe(2)
+  const foreign = { ...source, invoiceId: other }
+  expect((await api(new URL('get?id=' + source.id, second))).code).toBe(50150)
+  expect((await api(new URL('insert', second), source)).code).toBe(50150)
+  expect((await api(new URL('update', second), foreign)).code).toBe(50150)
+  expect((await api(new URL('update', first), foreign)).code).toBe(50150)
+  expect((await api(new URL('del?id=' + source.id, second), {})).code).toBe(50150)
+  expect((await api(new URL('../../delAll?ids=' + other + ',' + source.invoiceId, first), {})).code).toBe(
+    50151,
+  )
+  expect((await api(second)).data.rows).toHaveLength(0)
+  await add('52.45')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(line('52.45')).toBeVisible()
+  const heading = drawer.getByRole('heading', { name: '发票号码 · ' + key + 'B' })
+  await expect(heading).toBeInViewport({ ratio: 1 })
+  if (process.env.OPSLI_SHOTS) {
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await page.screenshot({ path: process.env.OPSLI_SHOTS + '/' + info.project.name + '-narrow.png' })
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await closeDrawer()
+  await rowAction(page, row('A'), '删除')
+  await modal.getByRole('button', { name: /确认删除/ }).click()
+  await expect(page.getByText('请先删除关联明细', { exact: false }).first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+  if (process.env.OPSLI_INVOICE_VIEWER) {
+    const reader = await browser.newPage({ baseURL: info.project.use.baseURL })
+    try {
+      await reader.goto('/')
+      await enter(reader, process.env.OPSLI_INVOICE_VIEWER)
+      const list = await view(reader, '/biz/invoice')
+      const read = reader.waitForResponse(
+        (r) => r.url().includes('/details/') && r.url().includes('/findPage'),
+      )
+      await rowAction(
+        reader,
+        list
+          .locator('tbody tr')
+          .filter({ hasText: key + 'A' })
+          .first(),
+        '关联明细',
+      )
+      const readHeaders = {
+        'T-Authorization': (await (await read).request().headerValue('t-authorization'))!,
+      }
+      const panel = reader.locator('.opsli-drawer:visible')
+      await expect(panel.getByText('19.75', { exact: true })).toBeVisible()
+      await expect(panel.getByText(/^(新增|编辑|删除|更多)$/)).toHaveCount(0)
+      await panel.getByText('详情', { exact: true }).first().click()
+      await expect(reader.locator('.related-record')).toContainText('金额')
+      for (const action of ['insert', 'update', 'del?id=' + source.id]) {
+        expect((await api(new URL(action, first), source, readHeaders)).code).toBe(100210)
+      }
+    } finally {
+      await reader.close()
+    }
+  }
+  for (const [suffix, amounts] of [
+    ['A', ['19.75', '30.55']],
+    ['B', ['52.45']],
+  ] as const) {
+    await open(suffix)
+    await expect(line(suffix === 'A' ? '52.45' : '19.75')).toHaveCount(0)
+    for (const value of amounts) {
+      await rowAction(page, line(value), '删除')
+      await modal.getByRole('button', { name: /确认删除/ }).click()
+      await expect(line(value)).toHaveCount(0)
+      await expect(modal).toHaveCount(0)
+    }
+    await closeDrawer()
+    await rowAction(page, row(suffix), '删除')
+    await modal.getByRole('button', { name: /确认删除/ }).click()
+    await expect(row(suffix)).toHaveCount(0)
+    await expect(modal).toHaveCount(0)
+  }
+  expect((await api(first)).code).toBe(50150)
+})
+
+test('生成客户单表的租户隔离与平台开发工具边界', async ({ page, browser }, info) => {
+  test.skip(!writes || !process.env.OPSLI_TENANT_FIXTURE, '限安装多租户样例的双租户隔离库')
+  const other = await browser.newPage({ baseURL: info.project.use.baseURL })
+  async function customer(client: Page, credentials: string) {
+    await client.goto('/')
+    await enter(client, credentials, false)
+    const loaded = client.waitForRequest((r) => r.url().includes('/crm/customer/findPage'))
+    const main = await view(client, '/biz/customer')
+    const request = await loaded
+    const headers = { 'T-Authorization': (await request.headerValue('t-authorization'))! }
+    async function api(path: string, data?: object) {
+      const url = new URL(path, request.url()).href
+      const response = data
+        ? await client.request.post(url, { headers, data })
+        : await client.request.get(url, { headers })
+      return response.json()
+    }
+    for (const action of [
+      'table/findPage',
+      'template/findPage',
+      'models/configuration',
+      'design/capabilities',
+    ]) {
+      expect((await api('../../generator/' + action)).code).toBe(100210)
+    }
+    const name = '客户' + Date.now()
+    await main.getByText('新增', { exact: true }).first().click()
+    await expect(panel(client)).not.toContainText('租户')
+    await panel(client).getByPlaceholder('客户名称').fill(name)
+    await save(client)
+    await expect(main.locator('tbody tr').filter({ hasText: name }).first()).toBeVisible()
+    const list = async () =>
+      (await api('findPage?pageNo=1&pageSize=100')).data.rows as { id: string; customerName: string }[]
+    const row = (await list()).find((item) => item.customerName === name)!
+    expect(row).toBeDefined()
+    expect(row).not.toHaveProperty('tenantId')
+    return { api, row, list }
+  }
+  try {
+    const a = await customer(page, fixture!)
+    const b = await customer(other, process.env.OPSLI_TENANT_FIXTURE!)
+    for (const [own, foreign] of [
+      [a, b],
+      [b, a],
+    ]) {
+      const id = foreign.row.id
+      expect((await own.list()).some((item) => item.id === id)).toBe(false)
+      expect((await own.api('get?id=' + id)).code).toBe(50150)
+      expect((await own.api('update', { ...foreign.row, customerName: '越权' })).code).toBe(50150)
+      expect((await own.api('del?id=' + id, {})).code).toBe(50150)
+      expect((await own.api('delAll?ids=' + own.row.id + ',' + id, {})).code).toBe(50150)
+      expect((await own.api('get?id=' + own.row.id)).data.customerName).toBe(own.row.customerName)
+    }
+    for (const { api, row } of [a, b]) expect((await api('del?id=' + row.id, {})).code).toBe(0)
+  } finally {
+    await other.close()
+  }
+})
+
+test('平台开发者可选择业务表租户模式，已保存的租户字段锁定', async ({ page }, info) => {
+  test.skip(!writes || process.env.OPSLI_GENERATOR_TENANCY !== 'yes', '限已配置多租户客户表的隔离库')
+  await page.goto('/')
+  await enter(page, fixture!, false)
+  const main = await view(page, '/deve/generator/creater')
+  await main.getByPlaceholder('表名', { exact: true }).fill('biz_customer')
+  await main.getByRole('button', { name: /^查\s*询$/ }).click()
+  const row = main.locator('tbody tr').filter({ has: page.getByText('biz_customer', { exact: true }) })
+  await rowAction(page, row.first(), '编辑')
+  const dialog = panel(page)
+  await expect(dialog.getByText('已启用多租户', { exact: true })).toBeVisible()
+  await expect(dialog.getByLabel('启用多租户', { exact: true })).toHaveCount(0)
+  await dialog.getByPlaceholder('搜索字段或描述').fill('tenant_id')
+  await expect(dialog.locator('.wizard-row input[value="tenant_id"]')).not.toBeEditable()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await main.getByText('新增', { exact: true }).first().click()
+  await expect(dialog).toContainText('普通业务表')
+  const toggle = dialog.getByLabel('启用多租户', { exact: true })
+  await expect(toggle).not.toBeChecked()
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+  await expect(dialog).toContainText('业务表按登录租户隔离')
+  if (process.env.OPSLI_SHOTS) {
+    await page.screenshot({
+      animations: 'disabled',
+      path: process.env.OPSLI_SHOTS + '/' + info.project.name + '-tenant.png',
+    })
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(dialog.locator('.tenant-option')).toBeInViewport({ ratio: 1 })
+  const overflow = await dialog.locator('.tenant-option').evaluate((e) => e.scrollWidth - e.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(1)
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await expect(dialog).toContainText('普通业务表')
 })

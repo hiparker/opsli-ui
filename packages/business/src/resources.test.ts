@@ -4,6 +4,7 @@ import {
   watchIdentity,
   cache,
   allowed,
+  platformSession,
   componentKey,
   devOnly,
   leaves,
@@ -26,9 +27,48 @@ import {
   listParams,
   lookup,
 } from './resources'
-import { applyFieldChange, resolveWizardControl, syncTableTypeColumns, defaultColumns } from './wizard-rules'
+import {
+  applyFieldChange,
+  resolveWizardControl,
+  syncTableTypeColumns,
+  defaultColumns,
+  withTenantColumn,
+} from './wizard-rules'
 import { testUser, testMenus } from '../../testing/src'
 describe('身份和菜单', () => {
+  it('开发工具同时校验平台身份和具体权限', () => {
+    const developer = { ...testUser, perms: ['dev_generator_model', 'generator_template_select'] }
+    const menus = [{ path: '/generator', component: 'views/modules/generator/template/index' }]
+    expect(allowed(developer, 'dev_generator_model')).toBe(true)
+    expect(allowed(developer, 'dev_generator_insert')).toBe(false)
+    expect(routes(menus, false, '', platformSession(developer))).toHaveLength(1)
+    for (const actor of [
+      { ...developer, tenantId: '9' },
+      { ...developer, switchTenantId: '9' },
+      { ...developer, switchTenantUserId: '99' },
+    ]) {
+      expect(allowed(actor, 'generator_template_select')).toBe(false)
+      expect(allowed(actor, 'dev_generator_model')).toBe(false)
+      expect(routes(menus, true, '', platformSession(actor))).toEqual([])
+    }
+  })
+  it('启用租户字段不重复添加，旧表追加可空列', () => {
+    const scoped = withTenantColumn(defaultColumns, true)
+    const tenant = scoped.at(-1)!
+    expect(tenant).toMatchObject({
+      fieldName: 'tenant_id',
+      fieldType: 'bigint',
+      javaType: 'String',
+      fieldLength: 19,
+      izNotNull: '1',
+      izShowList: '0',
+      izShowForm: '0',
+      izPk: '0',
+    })
+    expect(withTenantColumn(scoped, true)).toBe(scoped)
+    expect(withTenantColumn(scoped, false)).toEqual(defaultColumns)
+    expect(withTenantColumn(defaultColumns, true, true).at(-1)?.izNotNull).toBe('0')
+  })
   it('只有显式权限生效', () => {
     expect(allowed(testUser, 'system_role_update')).toBe(true)
     expect(allowed(undefined, 'system_role_update')).toBe(false)
