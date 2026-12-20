@@ -214,7 +214,7 @@
               <td>enjoy版本</td>
               <td>5.2.2</td>
               <td>caffeine版本</td>
-              <td>3.3.3</td>
+              <td>3.3.1</td>
             </tr>
           </table>
         </el-card>
@@ -1724,6 +1724,14 @@
           },
           {
             content: "发布3.3.3",
+            timestamp: "2026-12-20",
+          },
+          {
+            content: "React 双前端新增系统设置下的 AI 管理，支持模型配置、调用记录筛选和按用途统计下钻",
+            timestamp: "2026-12-20",
+          },
+          {
+            content: "发布3.3.4",
             timestamp: "2026-12-20",
           },
         ];
