@@ -41,6 +41,7 @@ import {
   detail,
   editFields,
   listParams,
+  tableCapabilities,
   normalizeMenuDraft,
   payload,
   users,
@@ -969,7 +970,9 @@ export function Crud({
       width,
       render: (row: Row) => <Actions items={commands(row)} compact={compact} />,
     })
-  const fs = filters(r.fields, r.aiFilter)
+  const { keys, dimensions, ai } = tableCapabilities(r, can('select'))
+  const smart = dimensions.length > 0
+  const fs = filters(r.fields, keys)
   if (k === 'system/tenant') fs.unshift({ key: 'id_EQ', label: '租户编号', required: false })
   if (isUser || k === 'system/tenant')
     fs.splice(2, 0, {
@@ -983,7 +986,7 @@ export function Crud({
     })
   const planFields = useFilterChoices(
     r.tree ? [{ key: 'keyword', label: '节点' }] : fs,
-    managing && !!r.aiFilter?.length,
+    managing && smart,
   )
   if (showOrganizations && orgs.data) {
     const nodes = flatten(list(orgs.data))
@@ -1012,18 +1015,14 @@ export function Crud({
   }
   const smartImport =
     r.excel && r.smartImport && !r.list && !r.ownerField && !preset.orgIdGroup && can('import')
-  const canConvert = !!r.aiFilter?.length && !r.ownerField && !r.tree && can('select')
-  const dimensions = canConvert && !r.list
-    ? r.fields.filter((field) => field.filter && r.aiFilter?.includes(field.key))
-    : []
   useEffect(() => {
-    if (!active || !canConvert) {
+    if (!active || !smart) {
       showStatistics(false)
       convert(undefined)
       choosePlan(undefined)
       setUndo(undefined)
     }
-  }, [active, canConvert])
+  }, [active, smart])
   const filterButton = (
     <button className="query-more pref-trigger" type="button" onClick={() => manage(true)}>
       <Bookmark size={14} />
@@ -1125,18 +1124,18 @@ export function Crud({
                     查询
                   </Button>
                   <Button onClick={resetFilters}>重置</Button>
-                  {canConvert && (
+                  {ai && (
                     <button className="query-more pref-trigger" type="button" onClick={() => convert('ai')}>
                       <Sparkles size={14} />
                       AI 筛选
                     </button>
                   )}
-                  {canConvert && fs.some((f) => f.alternatives) && (
+                  {smart && (
                     <button className="query-more pref-trigger" type="button" onClick={() => combine()}>
                       组合筛选
                     </button>
                   )}
-                  {dimensions.length > 0 && (
+                  {smart && (
                     <button className="query-more pref-trigger" type="button" onClick={() => showStatistics(true)}>
                       <ChartColumn size={14} />
                       智能统计
@@ -1424,7 +1423,7 @@ export function Crud({
           )}
         </ListPage>
       </div>
-      {active && statistics && dimensions.length > 0 && (
+      {active && statistics && smart && (
         <ListStatistics
           key={scope}
           scope={scope}
@@ -1436,9 +1435,10 @@ export function Crud({
           close={() => showStatistics(false)}
         />
       )}
-      {active && converting && canConvert && (
+      {active && converting && (converting === 'manual' ? smart : ai) && (
         <AiFilter
           key={scope}
+          keys={keys}
           resource={r}
           manual={converting === 'manual' ? (editingPlan?.values ?? draft) : undefined}
           editingName={converting === 'manual' ? editingPlan?.name : undefined}
@@ -1479,7 +1479,7 @@ export function Crud({
           close={() => manage(false)}
           update={savePlans}
           adjust={
-            canConvert
+            smart
               ? (plan) => {
                   manage(false)
                   combine('', plan)

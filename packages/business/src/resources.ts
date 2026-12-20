@@ -133,7 +133,7 @@ export const resources: Record<string, Resource> = {
     'role',
     'roleCode!:角色编号::EQ roleName!:角色名称::LIKE dataScope!:数据范围:@role_data_scope label!:角色类型:@menu_role_label:EQ' +
       meta,
-    { defaults: { label: '1', dataScope: '0' } },
+    { smartTable: ['roleCode', 'roleName', 'label'], defaults: { label: '1', dataScope: '0' } },
   ),
   org: resource('组织管理', 'org', 'orgCode!:组织编号 orgName!:组织名称 sortNo:排序:number' + meta, {
     list: 'findTreeLazy',
@@ -161,13 +161,13 @@ export const resources: Record<string, Resource> = {
     '数据字典',
     'dict',
     'typeCode!:字典编号::EQ typeName!:字典名称::LIKE izLock!:内置:bool' + meta,
-    { defaults: { izLock: '0' } },
+    { smartTable: ['typeCode', 'typeName'], defaults: { izLock: '0' } },
   ),
   options: resource(
     '参数配置',
     'options',
     'optionCode!:参数编码::EQ optionName!:参数名称::LIKE optionValue!:参数值' + meta,
-    { excel: true },
+    { excel: true, smartTable: ['optionCode', 'optionName'] },
   ),
   loginLogs: resource(
     '登录日志',
@@ -212,14 +212,22 @@ export const resources: Record<string, Resource> = {
   ),
   test: resource('业务测试', 'test', 'name!:名称::LIKE type!:类型:@test_type:EQ' + meta, {
     ...genCommon,
+    smartTable: ['name', 'type'],
+    aiFilter: true,
     path: 'test',
     permission: 'gentest_test',
   }),
   'gentest/user': resource(
     '示例用户',
     'user',
-    'name!:姓名::LIKE money:金额:number:RANGE age:年龄:number birth:生日:date:RANGE izUsable!:可用:bool:EQ',
-    { ...genCommon, path: 'gentest/user', permission: 'gentest_user' },
+    'name!:姓名::LIKE money:金额:number:RANGE age:年龄:number:EQ birth:生日:date:RANGE izUsable!:可用:bool:EQ',
+    {
+      ...genCommon,
+      smartTable: ['name', 'money', 'age', 'birth'],
+      aiFilter: true,
+      path: 'gentest/user',
+      permission: 'gentest_user',
+    },
   ),
   'gentest/carinfo': resource(
     '汽车信息',
@@ -228,7 +236,8 @@ export const resources: Record<string, Resource> = {
     {
       ...genCommon,
       smartImport: true,
-      aiFilter: ['carName', 'carType', 'carBrand', 'produceData'],
+      aiFilter: true,
+      smartTable: ['carName', 'carType', 'carBrand', 'produceData'],
       path: 'gentest/carinfo',
       permission: 'gentest_carinfo',
     },
@@ -314,6 +323,20 @@ export function normalizeMenuDraft(next: Row, prevType: unknown): Row {
 export function lookup(key: string) {
   return key.replace(/^modules\/(system\/|generator\/)?/, '').replace(/Management\/index$|\/index$/, '')
 }
+export function tableCapabilities(r: Resource, canSelect: boolean) {
+  const legacy = Array.isArray(r.aiFilter) ? r.aiFilter : undefined
+  const keys = r.smartTable ?? legacy
+  const dimensions =
+    canSelect && !r.ownerField && !r.tree && !r.list && keys?.length
+      ? r.fields.filter((field) => field.filter && keys.includes(field.key))
+      : []
+  return {
+    dimensions,
+    keys: dimensions.map((field) => field.key),
+    ai: dimensions.length > 0 && (r.smartTable ? r.aiFilter === true : !!legacy),
+  }
+}
+
 export function listParams(r: Resource, filter: Row, pageNo: number, pageSize: number, parentId?: string) {
   return r.tree
     ? { parentId: parentId || r.tree }

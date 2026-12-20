@@ -12,6 +12,7 @@ const endpoint = api + 'ai/filter/'
 
 export function AiFilter({
   resource,
+  keys,
   manual,
   editingName,
   startField,
@@ -22,6 +23,7 @@ export function AiFilter({
   close,
 }: {
   resource: Resource
+  keys: string[]
   manual?: Row
   editingName?: string
   startField: string
@@ -54,9 +56,9 @@ export function AiFilter({
     retry: false,
     refetchOnWindowFocus: false,
   })
-  const source = resource.fields.filter((f) => resource.aiFilter?.includes(f.key))
-  const fields = filters(source, resource.aiFilter)
-  const all = useFilterChoices(filters(resource.fields, resource.aiFilter), true)
+  const source = resource.fields.filter((f) => keys.includes(f.key))
+  const fields = filters(source, keys)
+  const all = useFilterChoices(filters(resource.fields, keys), true)
   const context = follow ? filterContext(all, fields, before) : null
   const sending = context && Object.keys(context.current).length > 0
   const firstKey = Object.keys(context?.current ?? {})[0]

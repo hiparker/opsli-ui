@@ -54,7 +54,10 @@ export type Field = {
   hint?: string
 }
 export interface Resource {
-  aiFilter?: string[]
+  /** 组合筛选、统计与下钻共用的可查询字段。 */
+  smartTable?: string[]
+  /** 新模块显式开启自然语言转换，兼容旧模板直接提供字段数组。 */
+  aiFilter?: boolean | string[]
   smartImport?: boolean
   detail?: Resource
   ownerField?: string
