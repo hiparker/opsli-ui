@@ -1742,6 +1742,14 @@
             content: "发布3.3.5",
             timestamp: "2026-12-20",
           },
+          {
+            content: "React 双前端支持按需开启 AI 服务地址白名单，默认在模型配置中填写一次 API 地址即可",
+            timestamp: "2026-12-20",
+          },
+          {
+            content: "发布3.3.6",
+            timestamp: "2026-12-20",
+          },
         ];
         data.map((item, index) => {
           if (index === data.length - 1) {

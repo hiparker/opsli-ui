@@ -1,4 +1,4 @@
-# OPSLI 快速开发平台 · 前端工作台 (v3.3.5)
+# OPSLI 快速开发平台 · 前端工作台 (v3.3.6)
 
 [React 双前端启动、部署与模板说明](docs/modern.md) · [功能对照](docs/parity.csv) · [验收记录](docs/verification.md) · [体验规范](docs/experience/README.md)
 
@@ -13,7 +13,11 @@
 
 > OPSLI 是一款低代码快速开发平台，零代码开发，致力于做更简洁、高效、优雅的企业级后台管理系统！
 
-> **OPSLI v3.3.5** 采用全新升级的 **React 18 + TypeScript + Vite 8** Monorepo 架构，提供 **Arco Design 2（`opsli-arco`）** 与 **Ant Design 6（`opsli-antd`）** 两套开箱即用的原生组件库前端，并与后端 **Spring Boot 4.2 + JDK 25** 深度协同。项目保留旧版 `vue-admin-better` 目录以供历史项目平滑兼容。
+> **OPSLI v3.3.6** 采用全新升级的 **React 18 + TypeScript + Vite 8** Monorepo 架构，提供 **Arco Design 2（`opsli-arco`）** 与 **Ant Design 6（`opsli-antd`）** 两套开箱即用的原生组件库前端，并与后端 **Spring Boot 4.2 + JDK 25** 深度协同。项目保留旧版 `vue-admin-better` 目录以供历史项目平滑兼容。
+
+## v3.3.6 AI 服务地址白名单
+
+新环境默认关闭页面白名单，在「模型配置」填写一次 API 地址即可。已有名单保持生效，运维设置的地址限制始终有效。从 3.3.5 升级须先备份数据库，执行后端 `db-file/2.2-springboot3/generator/ai-allowlist.sql`，再依次更新全部后端和前端
 
 ## v3.3.5 AI 全局设置
 
@@ -122,7 +126,7 @@ Arco Design 和 Ant Design 支持预览生成源码、在浏览器内对比本�
 
 > 历史 Vue 2 前端保留在 `vue-admin-better/` 目录中，可按原有流程独立维护；新项目推荐直接使用 `opsli-arco` 或 `opsli-antd`。
 
-### 配套后端版本（`opsli-boot` v3.3.5）
+### 配套后端版本（`opsli-boot` v3.3.6）
 
 | 名称 | 版本号 | | 名称 | 版本号 |
 | --- | --- | --- | --- | --- |

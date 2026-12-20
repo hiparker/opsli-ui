@@ -1,6 +1,6 @@
 {
   "name": "opsli-workspace",
-  "version": "3.3.5",
+  "version": "3.3.6",
   "private": true,
   "packageManager": "pnpm@10.28.2",
   "engines": {
