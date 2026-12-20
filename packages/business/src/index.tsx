@@ -1,3 +1,4 @@
+import { aiComponent, aiPath, managementMenus } from './ai-menu'
 import {
   useLayoutEffect,
   useRef,
@@ -84,6 +85,7 @@ const Profile = lazy(() => import('./profile')),
 const Demo = import.meta.env.DEV ? lazy(() => import('./demo')) : null
 const Monitor = lazy(() => import('./monitor'))
 const known: Pages = {
+  [aiComponent]: lazy(() => import('./model-manager')),
   'index/index': Dashboard,
   personal: Profile,
   'messages/notices': () => <Notices mode="notice" />,
@@ -251,7 +253,8 @@ function Missing({ denied = false }: { denied?: boolean }) {
 const defaults = { dark: false, color: '#165dff', horizontal: false, fixed: true, tabs: true }
 type Pref = typeof defaults
 function Shell({ pages, pref, set }: { pages: Pages; pref: Pref; set: (p: Pref) => void }) {
-  const { user, menus, token } = useSession(),
+  const { user, menus: rawMenus, token } = useSession(),
+    menus = useMemo(() => managementMenus(rawMenus, user), [rawMenus, user]),
     { edition, Button, Panel, Breadcrumb, TabBar, NavMenu } = useUI(),
     { pathname, search: query, hash } = useLocation(),
     go = useNavigate()
@@ -877,7 +880,11 @@ function Shell({ pages, pref, set }: { pages: Pages; pref: Pref; set: (p: Pref) 
           <main className="content">
             {!current && (
               <Missing
-                denied={pathname === '/401' || /^\/messages\/(notices|templates|sent)$/.test(pathname)}
+                denied={
+                  pathname === aiPath ||
+                  pathname === '/401' ||
+                  /^\/messages\/(notices|templates|sent)$/.test(pathname)
+                }
               />
             )}
             {live.map((t) => (

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { BusinessError, call, gen } from '@opsli/api'
 import { cache, useSession } from '@opsli/core'
 import { State, useTask, useUI } from './ui'
+import { canManageAi } from './ai-menu'
 import './model-manager.css'
 
 type Setting = {
@@ -61,11 +62,25 @@ const results: Record<string, string> = {
 const format = (value?: number | null) => (value == null ? '未上报' : Number(value).toLocaleString('zh-CN'))
 const errorText = (e: unknown) => (e instanceof BusinessError ? e.message : '请求失败，请检查网络后重试')
 
-export default function ModelManager({ close }: { close: () => void }) {
-  const { Panel, Button, Toggle, confirm } = useUI()
+const purposes = { DESIGN: '业务设计', FILTER: 'AI 筛选', IMPORT: '智能导入', TEST: '连接测试' }
+const states = { SUCCESS: '成功', FAILED: '失败', PENDING: '待回执' }
+type Summary = History['summary']
+type UsageGroup = { purpose: RecordRow['purpose']; summary: Summary }
+
+export default function ModelManager() {
+  const user = useSession((s) => s.user)
+  return canManageAi(user) ? <Management /> : <div className="empty">401 · 暂无访问权限</div>
+}
+
+function Management() {
+  const { Button, Toggle, confirm } = useUI()
   const epoch = useSession((s) => s.epoch)
   const { busy, run } = useTask()
-  const [history, showHistory] = useState(false)
+  const [tab, select] = useState(0)
+  const [days, period] = useState(1)
+  const [purpose, filter] = useState('')
+  const [result, status] = useState('')
+  const [page, turn] = useState(1)
   const [draft, edit] = useState<Setting>()
   const [adding, add] = useState(false)
   const [address, setAddress] = useState<string>()
@@ -82,7 +97,8 @@ export default function ModelManager({ close }: { close: () => void }) {
   const query = useQuery({
     queryKey: ['model-settings', epoch],
     gcTime: 0,
-    staleTime: Infinity,
+    enabled: tab === 0,
+    staleTime: 0,
     queryFn: () => call<Configuration>(endpoint + 'configuration'),
   })
   const config = query.data
@@ -207,32 +223,85 @@ export default function ModelManager({ close }: { close: () => void }) {
     })
   }
   return (
-    <Panel
-      title="模型管理"
-      close={close}
-      dirty={dirty}
-      size="large"
-      wide={history}
-      busy={busy}
-      save={!history && dirty && ready ? save : undefined}
-      action="保存配置"
-    >
-      <div className="model-manager">
-        <div className="model-tabs" role="group" aria-label="模型管理视图">
-          {['模型配置', '用量与调用记录'].map((name, i) => (
+    <section className="model-manager" data-dirty={dirty || busy}>
+      <div className="heading">
+        <h1>AI 管理</h1>
+      </div>
+      <div className="board">
+        <div className="model-tabs" role="group" aria-label="AI 管理视图">
+          {['模型配置', '调用记录', '用量统计'].map((name, i) => (
             <button
               type="button"
               key={name}
-              aria-pressed={history === !!i}
+              aria-pressed={tab === i}
               disabled={busy}
-              onClick={() => showHistory(!!i)}
+              onClick={async () => {
+                if (i === tab || (dirty && !(await confirm('放弃未保存的模型配置？')))) return
+                reset()
+                warn('')
+                report('')
+                select(i)
+              }}
             >
               {name}
             </button>
           ))}
         </div>
-        {history ? (
-          <Calls epoch={epoch} />
+        {tab !== 0 ? (
+          <>
+            <div className="model-heading">
+              <div>
+                <Choice
+                  label="统计周期"
+                  options={{ 1: '今天', 7: '近 7 天', 30: '近 30 天' }}
+                  value={String(days)}
+                  onChange={(v) => {
+                    period(Number(v))
+                    turn(1)
+                  }}
+                />
+                {tab === 1 && (
+                  <>
+                    <Choice
+                      label="调用用途"
+                      options={purposes}
+                      value={purpose}
+                      all="全部用途"
+                      onChange={(v) => {
+                        filter(v)
+                        turn(1)
+                      }}
+                    />
+                    <Choice
+                      label="调用结果"
+                      options={states}
+                      value={result}
+                      all="全部结果"
+                      onChange={(v) => {
+                        status(v)
+                        turn(1)
+                      }}
+                    />
+                  </>
+                )}
+              </div>
+              <span>平台共享 · 北京时间</span>
+            </div>
+            {tab === 1 ? (
+              <Calls epoch={epoch} days={days} page={page} turn={turn} purpose={purpose} result={result} />
+            ) : (
+              <Usage
+                epoch={epoch}
+                days={days}
+                inspect={(value) => {
+                  filter(value)
+                  status('')
+                  turn(1)
+                  select(1)
+                }}
+              />
+            )}
+          </>
         ) : !config || !current ? (
           <State loading={query.isLoading} error={query.error} retry={() => void query.refetch()} />
         ) : (
@@ -240,6 +309,9 @@ export default function ModelManager({ close }: { close: () => void }) {
             <div className="model-heading">
               <div>
                 <strong>平台共享模型</strong>
+                <span className={config.setting.enabled ? 'model-on' : ''}>
+                  {config.setting.enabled ? '已启用' : '未启用'}
+                </span>
                 <span>
                   今日已用 {config.usedToday} / {config.setting.dailyLimit} 次
                 </span>
@@ -395,8 +467,11 @@ export default function ModelManager({ close }: { close: () => void }) {
             {custom && (
               <p>仅支持兼容 Chat Completions 的 HTTPS 服务。更换地址需重新输入密钥，建议先测试再启用</p>
             )}
-            <p>每日北京时间零点重置。连接测试和生成共用额度，失败也计入</p>
+            <p>每日北京时间零点重置，连接测试和各项 AI 功能共用额度，失败也计入</p>
             <div className="model-probe">
+              <Button primary busy={busy && !testing} disabled={busy || !dirty || !ready} onClick={save}>
+                保存配置
+              </Button>
               {testing ? (
                 <Button onClick={() => testing.abort()}>停止等待</Button>
               ) : (
@@ -437,56 +512,86 @@ export default function ModelManager({ close }: { close: () => void }) {
           </>
         )}
       </div>
-    </Panel>
+    </section>
   )
 }
 
-function Calls({ epoch }: { epoch: number }) {
+function Choice({
+  label,
+  options,
+  value,
+  all,
+  onChange,
+}: {
+  label: string
+  options: Record<string, string>
+  value: string
+  all?: string
+  onChange: (v: string) => void
+}) {
+  return (
+    <label>
+      {label}
+      <select
+        className="native"
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {all && <option value="">{all}</option>}
+        {Object.entries(options).map(([key, text]) => (
+          <option key={key} value={key}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+const pending = (s: Summary) => s.calls - s.success - s.failed
+
+function Usage({
+  epoch,
+  days,
+  inspect,
+}: {
+  epoch: number
+  days: number
+  inspect: (value: string) => void
+}) {
   const { Button } = useUI()
-  const [days, period] = useState(1)
-  const [page, turn] = useState(1)
   const query = useQuery({
-    queryKey: ['model-history', epoch, days, page],
+    queryKey: ['model-usage', epoch, days],
     gcTime: 0,
     staleTime: 0,
-    queryFn: () => call<History>(endpoint + 'history', 'get', { days, page }),
+    queryFn: () => call<UsageGroup[]>(endpoint + 'usage', 'get', { days }),
   })
-  const data = query.data
-  const s = data?.summary
+  const groups = query.data
+  if (!groups || query.error)
+    return <State loading={query.isLoading} error={query.error} retry={() => void query.refetch()} />
+  const sum = (key: keyof Summary) => groups.reduce((total, g) => total + (g.summary[key] ?? 0), 0)
+  const calls = sum('calls'),
+    reported = sum('reported')
   return (
     <>
-      <div className="model-heading">
-        <label>
-          统计周期
-          <select
-            className="native"
-            aria-label="统计周期"
-            value={days}
-            onChange={(e) => {
-              period(Number(e.target.value))
-              turn(1)
-            }}
-          >
-            <option value="1">今天</option>
-            <option value="7">近 7 天</option>
-            <option value="30">近 30 天</option>
-          </select>
-        </label>
+      <div className="model-heading model-summary">
+        <strong>全部用途</strong>
         <Button link disabled={query.isFetching} onClick={() => void query.refetch()}>
-          刷新记录
+          刷新统计
         </Button>
       </div>
-      {!s || !data || query.error ? (
-        <State loading={query.isLoading} error={query.error} retry={() => void query.refetch()} />
+      {!calls ? (
+        <p role="status">此周期暂无用量</p>
       ) : (
         <>
           <dl className="model-stats">
             {Object.entries({
-              调用总数: s.calls,
-              成功: s.success,
-              失败: s.failed,
-              连接测试: s.tests,
-              '已上报 Token': s.tokens,
+              调用总数: calls,
+              成功: sum('success'),
+              失败: sum('failed'),
+              待回执: calls - sum('success') - sum('failed'),
+              '已上报 Token': reported ? sum('tokens') : null,
             }).map(([title, n]) => (
               <div key={title}>
                 <dt>{title}</dt>
@@ -495,12 +600,82 @@ function Calls({ epoch }: { epoch: number }) {
             ))}
           </dl>
           <p>
-            平台汇总 · 北京时间 · {s.reported} / {s.calls} 次调用上报总 Token，用量不含未上报部分
+            {format(reported)} / {format(calls)} 次调用上报总 Token，未上报的部分不计入用量
           </p>
+          <table className="model-log model-breakdown" aria-label="按用途统计">
+            <thead>
+              <tr>
+                {['调用用途', '调用次数', '成功', '失败', '待回执', '已上报 Token', '明细'].map((h) => (
+                  <th key={h}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {groups.map(({ purpose, summary: s }) => (
+                <tr key={purpose}>
+                  <td>{purposes[purpose] ?? '其他用途'}</td>
+                  <td data-name="调用次数">{format(s.calls)}</td>
+                  <td data-name="成功">{format(s.success)}</td>
+                  <td data-name="失败">{format(s.failed)}</td>
+                  <td data-name="待回执">{format(pending(s))}</td>
+                  <td data-name="已上报 Token">{format(s.tokens)}</td>
+                  <td>
+                    {purposes[purpose] && (
+                      <Button link onClick={() => inspect(purpose)}>
+                        查看记录
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </>
+  )
+}
+
+function Calls({
+  epoch,
+  days,
+  page,
+  turn,
+  purpose,
+  result,
+}: {
+  epoch: number
+  days: number
+  page: number
+  turn: (page: number) => void
+  purpose: string
+  result: string
+}) {
+  const { Button } = useUI()
+  const query = useQuery({
+    queryKey: ['model-history', epoch, days, page, purpose, result],
+    gcTime: 0,
+    staleTime: 0,
+    queryFn: () => call<History>(endpoint + 'history', 'get', { days, page, purpose, result }),
+  })
+  const data = query.data
+  const s = data?.summary
+  return (
+    <>
+      <div className="model-heading model-summary">
+        <strong>{s && !query.error ? '共 ' + format(s.calls) + ' 条记录' : '调用明细'}</strong>
+        <Button link disabled={query.isFetching} onClick={() => void query.refetch()}>
+          刷新记录
+        </Button>
+      </div>
+      {!s || !data || query.error ? (
+        <State loading={query.isLoading} error={query.error} retry={() => void query.refetch()} />
+      ) : (
+        <>
           {!data.rows.length ? (
-            <p role="status">此周期暂无调用记录</p>
+            <p role="status">没有符合条件的调用记录</p>
           ) : (
-            <table className="model-log">
+            <table className="model-log" aria-label="调用记录">
               <thead>
                 <tr>
                   {['时间', '操作人 ID', '模型', '用途', '结果', '耗时', '输入 / 输出 / 总 Token'].map(
@@ -516,15 +691,7 @@ function Calls({ epoch }: { epoch: number }) {
                     <td>{row.time}</td>
                     <td data-name="操作人 ID">{row.operator}</td>
                     <td data-name="模型">{row.model}</td>
-                    <td>
-                      {row.purpose === 'TEST'
-                        ? '连接测试'
-                        : row.purpose === 'FILTER'
-                          ? 'AI 筛选'
-                          : row.purpose === 'IMPORT'
-                            ? '智能导入'
-                            : '业务设计'}
-                    </td>
+                    <td>{purposes[row.purpose] ?? '其他用途'}</td>
                     <td className={['SUCCESS', 'PENDING'].includes(row.outcome) ? '' : 'danger-text'}>
                       {results[row.outcome] ?? '未知结果'}
                     </td>

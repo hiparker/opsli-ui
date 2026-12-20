@@ -574,7 +574,7 @@ export default function DesignAssistant({
                     <span>
                       {capabilities.isError
                         ? '读取模型配置失败，请重试'
-                        : '暂无可用模型，请联系管理员在「模型管理」中配置并启用模型'}
+                        : '暂无可用模型，请联系平台开发人员在「系统设置 → AI 管理」中配置并启用模型'}
                     </span>
                     <Button link onClick={() => void capabilities.refetch()}>
                       刷新配置

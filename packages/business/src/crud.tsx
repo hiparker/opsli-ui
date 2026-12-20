@@ -1,3 +1,5 @@
+import { aiPath, canManageAi } from './ai-menu'
+import { useNavigate } from 'react-router-dom'
 import { arrange, persist, readFilters, readTablePref, reversedRange } from './list-preferences'
 import { ResizeHandle } from './resize-handle'
 import { refreshInbox } from './inbox'
@@ -726,7 +728,8 @@ export function Crud({
     })
   const add = (row?: Row) =>
     act('新增', { ...preset, ...(r.tree ? { parentId: row?.id || r.tree, parentCode: row?.orgCode } : {}) })
-  const manageModels = isTable && can('select') && can('model')
+  const navigate = useNavigate()
+  const manageModels = isTable && canManageAi(user)
   const createButton = (
     <Button primary onClick={() => add()}>
       <Plus size={16} />
@@ -1067,7 +1070,7 @@ export function Crud({
             !r.readonly && !preset.orgIdGroup &&
             (isTable && can('select') && (can('insert') || manageModels) ? (
               <div className="create-actions">
-                {manageModels && <Button onClick={() => act('模型管理')}>模型管理</Button>}
+                {manageModels && <Button onClick={() => navigate(aiPath)}>AI 管理</Button>}
                 {can('insert') && <Button onClick={() => act('AI 业务设计')}>AI 业务设计</Button>}
                 {can('insert') && createButton}
               </div>

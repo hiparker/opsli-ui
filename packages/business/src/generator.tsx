@@ -28,7 +28,6 @@ import { ModuleGuide, MenuConfirmation } from './module-guide'
 import { GenerationPreview } from './generation-preview'
 import type { EditorProps } from './crud'
 import { TableWizard, defaultColumns } from './table-wizard'
-const ModelManager = lazy(() => import('./model-manager'))
 const DesignAssistant = lazy(() => import('./design-assistant'))
 const TemplateEditor = lazy(() => import('./template-editor'))
 
@@ -135,7 +134,6 @@ export default function Generator(p: EditorProps) {
     return <GeneratorEditor {...child} guided />
   }
   if (p.name === '生成菜单') return <MenuConfirmation {...p} />
-  if (p.name === '模型管理') return <ModelManager close={p.close} />
   if (p.name === 'AI 业务设计') {
     if (pair) return <PairPreview {...p} pair={pair} />
     if (!restored) return (
