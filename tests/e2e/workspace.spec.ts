@@ -2292,6 +2292,65 @@ test('AI 业务设计保留草稿、逐页编辑和校验，确认只带入新�
   await expect(main.getByText('AI 业务设计')).toHaveCount(0)
 })
 
+test('AI 管理按平台开发权限独立显示，租户和切换身份禁止直达', async ({ page }, info) => {
+  let actor: Record<string, unknown> = {}
+  let requests = 0
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  await page.route('**/opsli-boot/**', async (route) => {
+    const url = new URL(route.request().url())
+    const action = url.pathname.split('/').pop()!
+    const data: Record<string, unknown> = {
+      getInfo: { ...testUser, perms: ['dev_generator_select', 'dev_generator_model'], ...actor },
+      findMenuTree: [
+        ...testMenus,
+        {
+          path: '/system',
+          component: 'Layout',
+          title: '系统配置',
+          children: [
+            { path: 'set', title: '系统设置', component: 'views/modules/system/setManagement/index' },
+            { path: 'forged', title: 'AI 管理', component: 'views/modules/system/ai/index' },
+          ],
+        },
+      ],
+      unread: 0,
+      configuration: {
+        models: [],
+        configured: false,
+        usedToday: 0,
+        setting: { model: '', enabled: false, timeoutSeconds: 10, dailyLimit: 50, version: 0 },
+      },
+      usage: [],
+    }
+    if (url.pathname.includes('/generator/models/')) requests++
+    await route.fulfill({ json: { code: 0, data: data[action] } })
+  })
+  const path = '/system/settings/ai'
+  const main = await view(page, path)
+  await expect(main.getByText('平台共享模型')).toBeVisible()
+  await expect(page.locator('.sidebar').getByText('AI 管理', { exact: true }).first()).toBeVisible()
+  await expect(page.locator('.sidebar').getByText('常规设置', { exact: true }).first()).toBeVisible()
+  await main.getByRole('button', { name: '用量统计' }).click()
+  await expect(main.getByText('此周期暂无用量')).toBeVisible()
+  const before = requests
+  for (actor of [
+    { tenantId: '42' },
+    { switchTenantId: '42' },
+    { switchTenantUserId: '73' },
+    { perms: ['dev_generator_select'] },
+    { perms: ['dev_generator_model'] },
+  ]) {
+    await page.reload()
+    await expect(page.getByText('401 · 暂无访问权限')).toBeVisible()
+    await expect(page.locator('.sidebar').getByText('AI 管理')).toHaveCount(0)
+    await expect(page.locator('.model-manager')).toHaveCount(0)
+  }
+  expect(requests).toBe(before)
+})
+
 test('平台模型配置冲突保留输入，连接测试和记录按周期分页', async ({ page }, info) => {
   const path = '/design-settings'
   let setting = { model: 'alpha', version: 0, enabled: false, dailyLimit: 50, timeoutSeconds: 10 }
@@ -2323,6 +2382,18 @@ test('平台模型配置冲突保留输入，连接测试和记录按周期分�
       configuration: { models: ['alpha', 'beta'], configured: true, setting, usedToday: probes },
     }
     if (url.pathname.includes('/generator/models/')) {
+      if (action === 'usage') {
+        data.usage = [
+          {
+            purpose: 'TEST',
+            summary: { calls: 2, success: 1, failed: 1, tests: 2, tokens: null, reported: 0 },
+          },
+          {
+            purpose: 'FILTER',
+            summary: { calls: 9, success: 8, failed: 0, tests: 0, tokens: 750, reported: 8 },
+          },
+        ]
+      }
       if (action === 'save') {
         saves++
         expect(req.postDataJSON()).toEqual({ ...setting, model: 'beta', enabled: true, dailyLimit: 25 })
@@ -2343,7 +2414,14 @@ test('平台模型配置冲突保留输入，连接测试和记录按周期分�
         const days = Number(url.searchParams.get('days')),
           current = Number(url.searchParams.get('page'))
         expect(url.searchParams.has('tenantId')).toBe(false)
-        const calls = days === 1 ? 2 : 11
+        const calls =
+          url.searchParams.get('result') === 'PENDING'
+            ? 0
+            : url.searchParams.get('purpose') === 'FILTER'
+              ? 9
+              : days === 1
+                ? 2
+                : 11
         const rows = Array.from({ length: current === 2 ? 1 : Math.min(calls, 10) }, (_, i) => ({
           time: '2026-12-18 09:41:12',
           model: current === 2 ? 'older' : 'beta',
@@ -2365,8 +2443,9 @@ test('平台模型配置冲突保留输入，连接测试和记录按周期分�
   })
   const main = await view(page, path)
   await expect(main.getByText('AI 业务设计')).toHaveCount(0)
-  await main.getByText('模型管理').click()
-  const dialog = panel(page)
+  await main.getByRole('button', { name: 'AI 管理' }).click()
+  const dialog = page.locator('.model-manager')
+  await expect(page).toHaveURL(/#\/system\/settings\/ai$/)
   const button = (name: string) => dialog.getByRole('button', { name, exact: true })
   const edit = async () => {
     await dialog.getByLabel('本机模型', { exact: true }).selectOption('beta')
@@ -2397,9 +2476,9 @@ test('平台模型配置冲突保留输入，连接测试和记录按周期分�
   await button('测试连接').click()
   await expect(dialog.getByText(/连接成功.*未上报/)).toBeVisible()
   await expect(dialog.getByText('今日已用 2 / 25 次')).toBeVisible()
-  await button('用量与调用记录').click()
+  await button('调用记录').click()
   await expect(dialog.locator('.model-log tbody tr')).toHaveCount(2)
-  await expect(dialog.locator('.model-stats')).toContainText('未上报')
+  await expect(dialog.locator('.model-log')).toContainText('未上报')
   await dialog.getByLabel('统计周期').selectOption('7')
   await expect(dialog.locator('.model-log tbody tr')).toHaveCount(10)
   await button('下一页').click()
@@ -2408,20 +2487,37 @@ test('平台模型配置冲突保留输入，连接测试和记录按周期分�
   await dialog.getByLabel('统计周期').selectOption('30')
   await expect(dialog.locator('.model-log tbody tr')).toHaveCount(10)
   expect(await dialog.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1)
+  await button('用量统计').click()
+  await expect(dialog.locator('.model-stats')).toContainText('750')
+  await expect(dialog.getByText(/8 \/ 11 次调用/)).toBeVisible()
+  await expect(dialog.locator('.model-breakdown')).toContainText('未上报')
+  expect(await dialog.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1)
+  await dialog.locator('tr').filter({ hasText: 'AI 筛选' }).getByText('查看记录').click()
+  await expect(dialog.getByLabel('统计周期')).toHaveValue('30')
+  await expect(dialog.getByLabel('调用用途')).toHaveValue('FILTER')
+  await expect(dialog.locator('tbody tr')).toHaveCount(9)
+  await dialog.getByLabel('调用结果').selectOption('PENDING')
+  await expect(dialog.getByText('没有符合条件的调用记录')).toBeVisible()
+  expect(probes).toBe(2)
   await button('模型配置').click()
   await dialog.getByLabel('每日额度（次）').fill('31')
+  await button('调用记录').click()
+  await expect(page.getByText('放弃未保存的模型配置？')).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByText('放弃未保存的修改？')).toBeVisible()
+  await expect(dialog.getByLabel('每日额度（次）')).toHaveValue('31')
+  await button('调用记录').click()
   await page
     .getByRole('button', { name: /^确\s*认$/ })
     .last()
     .click()
-  await expect(dialog).toHaveCount(0)
+  await expect(dialog.getByLabel('调用用途')).toBeVisible()
   expect(saves).toBe(2)
   permitted = false
   await page.reload()
+  await expect(page.getByText('401 · 暂无访问权限')).toBeVisible()
+  await view(page, path)
   await expect(main.getByText('AI 业务设计')).toBeVisible()
-  await expect(main.getByText('模型管理')).toHaveCount(0)
+  await expect(main.getByText('AI 管理')).toHaveCount(0)
 })
 
 test('客户管理生成页面可增删改查并回导 Excel', async ({ page }, info) => {
@@ -2659,34 +2755,38 @@ test('自定义模型配置加密提交、换址重填密钥，单一生成入�
     await route.fulfill({ json: { code: 0, data: data[action] } })
   })
   const main = await view(page, path)
-  await main.getByText('模型管理').click()
+  {
+    await main.getByRole('button', { name: 'AI 管理' }).click()
+    const dialog = page.locator('.model-manager')
+    const button = (name: string) => dialog.getByRole('button', { name, exact: true })
+    await button('配置自定义服务').click()
+    const address = dialog.getByLabel('API 地址'),
+      password = dialog.getByLabel('API Key')
+    await address.fill('http://' + host)
+    await dialog.getByLabel('模型名称').fill('alpha')
+    await dialog.getByLabel('允许助手调用').click()
+    await button('保存配置').click()
+    await expect(dialog.getByRole('alert')).toContainText('HTTPS')
+    await address.fill(endpoint)
+    await button('保存配置').click()
+    await expect(dialog.getByRole('alert')).toContainText('API Key')
+    expect(saved).toBe(false)
+    await password.fill(secret)
+    await expect(button('测试连接')).toBeDisabled()
+    await button('保存配置').click()
+    await expect(dialog.getByText(/配置已保存/)).toBeVisible()
+    await expect(password).toHaveValue('')
+    await expect(password).toHaveAttribute('placeholder', /留空保留/)
+    await button('测试连接').click()
+    await expect(dialog.getByText(/连接成功.*Token 31/)).toBeVisible()
+    await address.fill(endpoint + '/other')
+    await button('保存配置').click()
+    await expect(dialog.getByRole('alert')).toContainText('API Key')
+    await address.fill(endpoint)
+    await view(page, path)
+  }
   const dialog = panel(page)
   const button = (name: string) => dialog.getByRole('button', { name, exact: true })
-  await button('配置自定义服务').click()
-  const address = dialog.getByLabel('API 地址'),
-    password = dialog.getByLabel('API Key')
-  await address.fill('http://' + host)
-  await dialog.getByLabel('模型名称').fill('alpha')
-  await dialog.getByLabel('允许助手调用').click()
-  await button('保存配置').click()
-  await expect(dialog.getByRole('alert')).toContainText('HTTPS')
-  await address.fill(endpoint)
-  await button('保存配置').click()
-  await expect(dialog.getByRole('alert')).toContainText('API Key')
-  expect(saved).toBe(false)
-  await password.fill(secret)
-  await expect(button('测试连接')).toBeDisabled()
-  await button('保存配置').click()
-  await expect(dialog.getByText(/配置已保存/)).toBeVisible()
-  await expect(password).toHaveValue('')
-  await expect(password).toHaveAttribute('placeholder', /留空保留/)
-  await button('测试连接').click()
-  await expect(dialog.getByText(/连接成功.*Token 31/)).toBeVisible()
-  await address.fill(endpoint + '/other')
-  await button('保存配置').click()
-  await expect(dialog.getByRole('alert')).toContainText('API Key')
-  await address.fill(endpoint)
-  await page.keyboard.press('Escape')
   await main.getByText('AI 业务设计').click()
   await expect(dialog).toContainText('读取模型配置失败')
   const description = '我要管理开票记录，帮我设计一张表'
