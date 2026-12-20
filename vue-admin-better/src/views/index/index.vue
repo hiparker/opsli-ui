@@ -214,7 +214,7 @@
               <td>enjoy版本</td>
               <td>5.2.2</td>
               <td>caffeine版本</td>
-              <td>3.3.2</td>
+              <td>3.3.3</td>
             </tr>
           </table>
         </el-card>
@@ -1716,6 +1716,14 @@
           },
           {
             content: "发布3.3.2",
+            timestamp: "2026-12-20",
+          },
+          {
+            content: "React 双前端补齐业务列表智能表格，组合筛选和统计无需模型，单表和主子表生成模板自动适配",
+            timestamp: "2026-12-20",
+          },
+          {
+            content: "发布3.3.3",
             timestamp: "2026-12-20",
           },
         ];
