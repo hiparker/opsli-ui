@@ -4456,11 +4456,12 @@ test('智能表格在业务列表无模型时仍可用，系统列表只开放�
   expect(aiRequests).toEqual(['capabilities', 'capabilities'])
 })
 
-test('AI 全局设置可直达、初始化和停用，策略冲突保留输入，普通开发人员不可见', async ({ page }, info) => {
+test('AI 全局设置可直达、初始化、按需限制地址和停用，策略冲突保留输入，普通开发人员不可见', async ({ page }, info) => {
   let admin = true
   let conflict = false
   let policy = {
     enabled: false,
+    allowlistEnabled: false,
     version: 0,
     endpoints: [] as string[],
     keyState: 'EMPTY',
@@ -4501,7 +4502,7 @@ test('AI 全局设置可直达、初始化和停用，策略冲突保留输入�
       unread: 0,
       configuration: {
         globalEnabled: policy.enabled,
-        customReady: policy.keyState === 'READY' && !!policy.endpoints.length,
+        customReady: policy.keyState === 'READY' && (!policy.allowlistEnabled || !!policy.endpoints.length),
         setting: { model: 'one', enabled: true, version: 1, dailyLimit: 100, timeoutSeconds: 10 },
         models: ['one'],
         configured: true,
@@ -4521,7 +4522,11 @@ test('AI 全局设置可直达、初始化和停用，策略冲突保留输入�
       } else {
         const change = req.postDataJSON()
         if (conflict) return route.fulfill({ json: { code: 10107, msg: 'conflict' } })
-        expect(Object.keys(change).sort()).toEqual(['enabled', 'endpoints', 'version'])
+        expect(Object.keys(change).sort()).toEqual(
+          change.allowlistEnabled
+            ? ['allowlistEnabled', 'enabled', 'endpoints', 'version']
+            : ['allowlistEnabled', 'enabled', 'version'],
+        )
         expect(change.version).toBe(policy.version)
         policy = { ...policy, ...change, version: policy.version + 1 }
         data.global = true
@@ -4545,38 +4550,78 @@ test('AI 全局设置可直达、初始化和停用，策略冲突保留输入�
   const addresses = settings.getByLabel('允许的服务地址')
   const toggle = settings.getByLabel('启用 AI 服务')
   const save = settings.getByRole('button', { name: '保存全局设置' })
+  const allowlist = settings.getByLabel('启用服务地址白名单')
+  const checkLayout = async (mode: string) => {
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+        .toBeLessThanOrEqual(width)
+      if (process.env.OPSLI_SHOTS)
+        await page.screenshot({
+          path: process.env.OPSLI_SHOTS + '/' + info.project.name + mode + width + '.png',
+          fullPage: true,
+          animations: 'disabled',
+        })
+    }
+  }
+  await expect(page.getByRole('button', { name: /^确\s*认$/ }).last()).toBeHidden()
+  await expect(page.getByText('主密钥已初始化，请安全备份').last()).toBeHidden()
+  await checkLayout('default')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(addresses).toHaveCount(0)
+  await expect(settings.getByText(/填写一次 API 地址/)).toBeVisible()
   await toggle.click()
+  await save.click()
+  await confirm()
+  await expect(settings).toHaveAttribute('data-dirty', 'false')
+  await expect(save).toBeDisabled()
+  expect(policy.allowlistEnabled).toBe(false)
+  await expect(addresses).toHaveCount(0)
+  await settings.getByText('前往模型配置').click()
+  await main.getByRole('button', { name: '配置自定义服务' }).click()
+  await expect(main.getByLabel('API 地址')).toBeEnabled()
+  await main.getByRole('button', { name: '返回本机服务' }).click()
+  await confirm()
+  await main.getByText('AI 全局设置', { exact: true }).click()
+  await allowlist.click()
+  await save.click()
+  await expect(page.getByText(/白名单为空，所有自定义服务将停用/)).toBeVisible()
+  await page.getByRole('button', { name: /^取\s*消$/ }).last().click()
   await addresses.fill('http://bad.example.invalid')
   await save.click()
   await expect(settings.getByRole('alert')).toContainText('HTTPS')
   await addresses.fill('https://gateway.example.invalid')
   await save.click()
   await confirm()
+  await expect(settings).toHaveAttribute('data-dirty', 'false')
   await expect(save).toBeDisabled()
+  expect(policy.allowlistEnabled).toBe(true)
   await expect(settings.getByText('开启', { exact: true })).toBeVisible()
   await expect(addresses).toHaveValue('https://gateway.example.invalid')
+  await allowlist.click()
+  await expect(addresses).toHaveCount(0)
+  await save.click()
+  await confirm()
+  await expect(settings).toHaveAttribute('data-dirty', 'false')
+  await expect(save).toBeDisabled()
+  expect(policy.allowlistEnabled).toBe(false)
+  await expect(addresses).toHaveCount(0)
   await settings.getByText('前往模型配置').click()
   await expect(testConnection).toBeEnabled()
   await main.getByText('AI 全局设置', { exact: true }).click()
+  await expect(addresses).toHaveCount(0)
+  await allowlist.click()
+  await expect(addresses).toHaveValue('https://gateway.example.invalid')
   await toggle.click()
   await save.click()
   await confirm()
   await expect(settings.getByText('关闭', { exact: true })).toBeVisible()
+  await expect(settings).toHaveAttribute('data-dirty', 'false')
   expect(policy.enabled).toBe(false)
   await expect(page.getByText('AI 全局设置已保存').last()).toBeHidden()
   await expect(page.getByRole('button',{name:/^确\s*认$/}).last()).toBeHidden()
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 900 })
-    await expect
-      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
-      .toBeLessThanOrEqual(width)
-    if (process.env.OPSLI_SHOTS)
-      await page.screenshot({
-        path: process.env.OPSLI_SHOTS + '/' + info.project.name + width + '.png',
-        fullPage: true,
-        animations: 'disabled',
-      })
-  }
+  await checkLayout('listed')
   conflict = true
   await addresses.fill('https://other.example.invalid')
   await save.click()
@@ -4589,6 +4634,9 @@ test('AI 全局设置可直达、初始化和停用，策略冲突保留输入�
   await page.locator('.settings-groups').getByRole('button', { name: 'AI 全局设置' }).click()
   await expect(settings).toBeVisible()
   await expect(settings.getByText('关闭', { exact: true })).toBeVisible()
+  policy.restricted = true
+  await settings.getByRole('button', { name: '重新加载' }).click()
+  await expect(settings.getByText(/运维设置的地址限制始终生效/)).toBeVisible()
   const before = reads
   admin = false
   await page.reload()
