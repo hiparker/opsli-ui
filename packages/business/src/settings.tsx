@@ -1,4 +1,7 @@
-import { useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { AiGlobal } from './ai-global'
+import { canSetGlobalAi } from './ai-menu'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, call, sys } from '@opsli/api'
 import { notify, useSession, allowed } from '@opsli/core'
@@ -42,6 +45,16 @@ export default function Options() {
     { Button, confirm } = useUI(),
     { busy, run } = useTask()
   const user = useSession((s) => s.user)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const canSetAi = canSetGlobalAi(user)
+  const [ai, showAi] = useState(false)
+  const direct =
+    location.pathname === '/system/set' && new URLSearchParams(location.search).get('group') === 'ai'
+  const [aiDirty, markAi] = useState(false)
+  const titles = groups.map((g) => g[0])
+  if (canSetAi) titles.splice(1, 0, 'AI 全局设置')
+  const active = ai && canSetAi ? 1 : canSetAi && idx > 0 ? idx + 1 : idx
   const q = useQuery({
     queryKey: ['settings'],
     queryFn: () => call(sys + 'options/findAllOptions'),
@@ -57,6 +70,9 @@ export default function Options() {
     ),
   )
   const dirty = !!Object.keys(patch).length
+  useEffect(() => {
+    if (canSetAi && direct && !dirty) showAi(true)
+  }, [canSetAi, direct, dirty])
   const [errors, mark] = useState<Record<string, string>>({}),
     formRef = useRef<HTMLFormElement>(null)
   const canEdit = allowed(user, 'system_options_update')
@@ -104,18 +120,23 @@ export default function Options() {
       </div>
       <div className="board settings-groups" data-dirty={dirty}>
         <Segments
-          items={groups.map((g) => g[0])}
-          value={idx}
+          items={titles}
+          value={active}
           onChange={async (i) => {
-            if (busy || i === idx) return
-            if (!dirty || (await confirm('放弃本组未保存的更改？'))) {
+            if (busy || i === active) return
+            if ((!dirty && !aiDirty) || (await confirm('放弃本组未保存的更改？'))) {
               mark({})
               set({})
-              tab(i)
+              markAi(false)
+              if (direct && i !== 1) navigate(location.pathname, { replace: true })
+              showAi(canSetAi && i === 1)
+              tab(canSetAi && i >= 1 ? i - 1 : i)
             }
           }}
         />
-        {!q.data ? (
+        {canSetAi && ai ? (
+          <AiGlobal onDirty={markAi} />
+        ) : !q.data ? (
           <State loading={q.isLoading} error={q.error} retry={() => q.refetch()} />
         ) : (
           <form

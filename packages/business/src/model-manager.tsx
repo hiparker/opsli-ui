@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { BusinessError, call, gen } from '@opsli/api'
 import { cache, useSession } from '@opsli/core'
 import { State, useTask, useUI } from './ui'
-import { canManageAi } from './ai-menu'
+import { Link } from 'react-router-dom'
+import { canManageAi, canSetGlobalAi } from './ai-menu'
 import './model-manager.css'
 
 type Setting = {
@@ -19,6 +20,7 @@ type Configuration = {
   models: string[]
   usedToday: number
   endpoint?: string
+  globalEnabled?: boolean
   customReady?: boolean
   keyConfigured?: boolean
   permitted?: boolean
@@ -75,6 +77,7 @@ export default function ModelManager() {
 function Management() {
   const { Button, Toggle, confirm } = useUI()
   const epoch = useSession((s) => s.epoch)
+  const admin = useSession((s) => canSetGlobalAi(s.user))
   const { busy, run } = useTask()
   const [tab, select] = useState(0)
   const [days, period] = useState(1)
@@ -195,7 +198,7 @@ function Management() {
     })
   }
   function test() {
-    if (!current || dirty) return
+    if (!current || dirty || config?.globalEnabled === false) return
     void run(async () => {
       const controller = new AbortController()
       warn('')
@@ -309,17 +312,27 @@ function Management() {
             <div className="model-heading">
               <div>
                 <strong>平台共享模型</strong>
-                <span className={config.setting.enabled ? 'model-on' : ''}>
-                  {config.setting.enabled ? '已启用' : '未启用'}
+                <span
+                  className={config.globalEnabled !== false && config.setting.enabled ? 'model-on' : ''}
+                >
+                  {config.globalEnabled === false
+                    ? '全局已关闭'
+                    : config.setting.enabled
+                      ? '已启用'
+                      : '未启用'}
                 </span>
                 <span>
                   今日已用 {config.usedToday} / {config.setting.dailyLimit} 次
                 </span>
               </div>
+              {admin && <Link to="/system/set?group=ai">AI 全局设置</Link>}
               <Button link disabled={busy || query.isFetching} onClick={() => void reload()}>
                 重新加载
               </Button>
             </div>
+            {config.globalEnabled === false && (
+              <p role="status">全平台已暂停模型调用和连接测试，仍可保存配置、查看历史和用量</p>
+            )}
             <div className="model-source">
               <strong>{custom ? '自定义服务' : '本机服务'}</strong>
               {config.keyConfigured ? (
@@ -353,7 +366,11 @@ function Management() {
               )}
             </div>
             {custom && !config.customReady && (
-              <p role="alert">服务端尚未配置有效的加密主密钥和允许地址，请联系管理员</p>
+              <p role="alert">
+                {admin
+                  ? '请在「AI 全局设置」中检查主密钥并添加允许的服务地址'
+                  : '请联系平台超级管理员配置主密钥和允许的服务地址'}
+              </p>
             )}
             {custom && config.customReady && config.keyConfigured && !config.permitted && (
               <p role="alert">原地址已停用，请更换地址和密钥</p>
@@ -480,6 +497,7 @@ function Management() {
                     busy ||
                     dirty ||
                     !ready ||
+                    config.globalEnabled === false ||
                     (custom
                       ? !config.permitted || !config.keyConfigured
                       : !config.models.includes(current.model)) ||

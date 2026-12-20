@@ -2569,3 +2569,29 @@ body.dark .native::placeholder {
     padding-inline: 5px;
   }
 }
+
+.ai-global-line,
+.ai-global-state {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+}
+.ai-global-line:first-child {
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+.ai-global textarea.native {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 10px;
+  resize: vertical;
+  overflow-wrap: anywhere;
+}
+.ai-global [role='alert'] {
+  color: var(--danger);
+}
+.ai-global a {
+  color: var(--brand);
+}

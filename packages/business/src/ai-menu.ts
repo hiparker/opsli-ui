@@ -39,3 +39,9 @@ export function managementMenus(menus: Menu[], user?: User): Menu[] {
   else children.push(group)
   return tree
 }
+
+export const canSetGlobalAi = (user?: User) =>
+  user?.izSuperAdmin === true &&
+  canManageAi(user) &&
+  allowed(user, 'system_options_select') &&
+  allowed(user, 'system_options_update')
