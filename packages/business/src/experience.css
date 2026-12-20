@@ -2577,6 +2577,9 @@ body.dark .native::placeholder {
   gap: 8px 14px;
   flex-wrap: wrap;
 }
+.ai-global-line > strong {
+  min-width: 7em;
+}
 .ai-global-line:first-child {
   justify-content: space-between;
   margin-bottom: 24px;

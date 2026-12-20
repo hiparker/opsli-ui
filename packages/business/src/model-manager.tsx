@@ -368,8 +368,8 @@ function Management() {
             {custom && !config.customReady && (
               <p role="alert">
                 {admin
-                  ? '请在「AI 全局设置」中检查主密钥并添加允许的服务地址'
-                  : '请联系平台超级管理员配置主密钥和允许的服务地址'}
+                  ? '请在「AI 全局设置」中检查主密钥状态和地址限制'
+                  : '请联系平台超级管理员检查主密钥状态和地址限制'}
               </p>
             )}
             {custom && config.customReady && config.keyConfigured && !config.permitted && (
