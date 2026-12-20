@@ -20,6 +20,7 @@ import {
   menuSelection,
   users,
   resources,
+  tableCapabilities,
   editFields,
   columns,
   normalizeMenuDraft,
@@ -321,4 +322,28 @@ it('代码生成器表类型与前后端字段联动规则', () => {
   expect(resolveWizardControl({ key: 'javaType', label: 'Java类型' }, { fieldType: 'varchar', showType: '0' }, initial).choices).toHaveLength(1)
   expect(resolveWizardControl({ key: 'validateType', label: '校验' }, { fieldName: 'custom' }, initial).kind).toBe('multi')
   expect(resolveWizardControl({ key: 'fieldComments', label: '描述' }, { fieldName: 'custom' }, initial).key).toBe('fieldComments')
+})
+
+it('智能表格按查看权限、分页类型和字段声明开放，系统列表不接入模型', () => {
+  for (const key of ['test', 'gentest/user', 'gentest/carinfo', 'role', 'dict', 'options']) {
+    const r = resources[key]
+    const table = tableCapabilities(r, true)
+    expect(table.keys).toEqual(r.smartTable)
+    expect(table.ai).toBe(key === 'test' || key.startsWith('gentest/'))
+    expect(tableCapabilities(r, false)).toEqual({ dimensions: [], keys: [], ai: false })
+    expect(table.keys).not.toContain('optionValue')
+  }
+  for (const key of ['user', 'menu', 'org', 'tenant', 'loginLogs', 'logs'])
+    expect(tableCapabilities(resources[key], true).keys).toEqual([])
+})
+
+it('旧列表可继续使用 AI，新声明优先，子表和自定义查询不继承能力', () => {
+  const legacy = { ...resources.test, smartTable: undefined, aiFilter: ['name'] }
+  expect(tableCapabilities(legacy, true)).toMatchObject({ keys: ['name'], ai: true })
+  expect(tableCapabilities({ ...legacy, smartTable: ['type'] }, true)).toMatchObject({
+    keys: ['type'],
+    ai: false,
+  })
+  for (const overrides of [{ ownerField: 'parentId' }, { tree: '0' }, { list: 'findCustom' }])
+    expect(tableCapabilities({ ...legacy, ...overrides }, true).keys).toEqual([])
 })

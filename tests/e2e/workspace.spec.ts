@@ -4283,3 +4283,75 @@ test('智能统计按生效组合跨页汇总，分组下钻后恢复原查询�
   }
   expect(model).toHaveLength(0)
 })
+
+test('智能表格在业务列表无模型时仍可用，系统列表只开放本地筛选和统计', async ({ page }, info) => {
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  const aiRequests: string[] = []
+  const stats: URLSearchParams[] = []
+  await page.route('**/opsli-boot/**', async (route) => {
+    const url = new URL(route.request().url())
+    const endpoint = url.pathname.split('/').pop()!
+    const group = url.searchParams.get('statsGroup')
+    if (url.pathname.includes('/ai/filter/')) aiRequests.push(endpoint)
+    if (group) stats.push(url.searchParams)
+    const data: Record<string, unknown> = {
+      unread: 0,
+      getInfo: {
+        ...testUser,
+        perms: [
+          'gentest_test_select',
+          'gentest_user_select',
+          'system_role_select',
+          'system_dict_select',
+          'system_options_select',
+        ],
+      },
+      findMenuTree: [
+        ...testMenus,
+        { path: '/dict', title: '数据字典', component: 'views/modules/system/dictManagement/index' },
+        { path: '/options', title: '参数配置', component: 'views/modules/system/optionsManagement/index' },
+        { path: '/gentest/test', title: '业务测试', component: 'views/modules/test/index' },
+        { path: '/gentest/user', title: '示例用户', component: 'views/modules/gentest/user/index' },
+      ],
+      capabilities: { enabled: false, remote: false, version: 0 },
+      findPage: { total: 0, rows: [], statistics: group ? { field: group, groups: [], more: false } : undefined },
+    }
+    await route.fulfill({ json: { code: 0, data: data[endpoint] } })
+  })
+  const dialog = panel(page)
+  for (const [path, label, key, dimension] of [
+    ['/roles', '角色名称', 'roleName_LIKE', 'label'],
+    ['/dict', '字典名称', 'typeName_LIKE', 'typeCode'],
+    ['/options', '参数名称', 'optionName_LIKE', 'optionCode'],
+    ['/gentest/test', '名称', 'name_LIKE', 'type'],
+    ['/gentest/user', '姓名', 'name_LIKE', 'birth'],
+  ]) {
+    const main = await view(page, path)
+    const ai = main.getByRole('button', { name: 'AI 筛选' })
+    if (!path.startsWith('/gentest/')) await expect(ai).toHaveCount(0)
+    else {
+      await ai.click()
+      await expect(dialog).toContainText('模型暂不可用')
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+    }
+    const requests = aiRequests.length
+    await main.getByRole('button', { name: '组合筛选' }).click()
+    await dialog.getByPlaceholder(label + '（包含）', { exact: true }).fill('甲')
+    await dialog.getByLabel(label + '（包含）添加或条件').click()
+    await dialog.getByPlaceholder(label + '（包含）选项2').fill('乙')
+    await dialog.getByText('确认查询', { exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    await main.getByRole('button', { name: '智能统计' }).click()
+    await expect(dialog.locator('.stats-heading strong')).toHaveText('0')
+    expect(stats.at(-1)?.get('statsGroup')).toBe(dimension)
+    expect(stats.at(-1)?.getAll(key)).toEqual(['甲', '乙'])
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    expect(aiRequests).toHaveLength(requests)
+  }
+  expect(aiRequests).toEqual(['capabilities', 'capabilities'])
+})
