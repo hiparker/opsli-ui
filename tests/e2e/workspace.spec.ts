@@ -4384,6 +4384,60 @@ test('智能统计按生效组合跨页汇总，分组下钻后恢复原查询�
   expect(model).toHaveLength(0)
 })
 
+test('租户 AI 筛选只需列表查询权限，重新检查不发送描述，拒绝时保留页面', async ({ page }, info) => {
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  let state = '平台已关闭 AI 服务'
+  const requests: unknown[] = []
+  await page.route('**/opsli-boot/**', async (route) => {
+    const url = new URL(route.request().url())
+    const endpoint = url.pathname.split('/').pop()!
+    if (endpoint === 'capabilities') {
+      expect(url.searchParams.get('resource')).toBe('test')
+      if (state === 'denied') return route.fulfill({ json: { code: 100210, msg: '无权访问' } })
+      if (state === 'offline') return route.abort()
+    }
+    if (endpoint === 'parse') {
+      requests.push(route.request().postDataJSON())
+      return route.fulfill({ status: 403 })
+    }
+    const data: Record<string, unknown> = {
+      unread: 0,
+      getInfo: { ...testUser, tenantId: '42', perms: ['gentest_test_select'] },
+      findMenuTree: [
+        { path: '/gentest/test', title: '业务测试', component: 'views/modules/test/index' },
+      ],
+      findPage: { total: 0, rows: [] },
+      capabilities: { enabled: !state, reason: state, remote: !state, version: 3 },
+    }
+    await route.fulfill({ json: { code: 0, data: data[endpoint] } })
+  })
+  const main = await view(page, '/gentest/test')
+  await main.getByRole('button', { name: 'AI 筛选' }).click()
+  const dialog = panel(page)
+  await expect(dialog.getByRole('alert')).toHaveText(state)
+  const text = '查名称包含甲的记录'
+  await dialog.getByRole('textbox').fill(text)
+  for (const reason of ['平台尚未配置可用模型', '平台尚未启用模型调用', '平台今日 AI 调用额度已用完，北京时间零点重置', 'denied', 'offline']) {
+    state = reason
+    await dialog.getByText('重新检查').click()
+    const expected = reason === 'denied' ? '核对查询权限' : reason === 'offline' ? '无法获取 AI 筛选状态' : reason
+    await expect(dialog.getByRole('alert')).toContainText(expected)
+    await expect(dialog.getByText('生成条件')).toHaveCount(0)
+  }
+  state = ''
+  await dialog.getByText('重新检查').click()
+  await expect(dialog).toContainText('可能计费')
+  expect(requests).toEqual([])
+  await dialog.getByText('生成条件').click()
+  await expect(dialog.getByRole('alert')).toContainText('核对查询权限')
+  await expect(dialog.getByRole('textbox')).toHaveValue(text)
+  await expect(page).toHaveURL(/#\/gentest\/test$/)
+  expect(requests).toEqual([{ resource: 'test', text, version: 3, remote: true }])
+})
+
 test('智能表格在业务列表无模型时仍可用，系统列表只开放本地筛选和统计', async ({ page }, info) => {
   await page.addInitScript(
     (key) => localStorage.setItem(key, 'mock'),

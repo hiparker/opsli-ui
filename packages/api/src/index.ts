@@ -24,7 +24,7 @@ export class BusinessError extends Error {
     super(text)
   }
 }
-export function unwrap<T>(res: Result<T>) {
+export function unwrap<T>(res: Result<T>, redirectOnDenied = true) {
   if (res && [0, 200].includes(res.code)) return res.data
   const code = res?.code
   // The security entry point reports invalid credentials as a business 401 in HTTP 200.
@@ -35,7 +35,7 @@ export function unwrap<T>(res: Result<T>) {
     notify(message, true)
     throw new BusinessError(code, message)
   }
-  if (user && [403, 100210].includes(code)) location.hash = '/401'
+  if (redirectOnDenied && user && [403, 100210].includes(code)) location.hash = '/401'
   throw new BusinessError(code, res?.msg || '接口返回异常，请重试')
 }
 export function report(e: unknown) {
@@ -161,12 +161,17 @@ export async function call<T = Row>(
     validateStatus: () => true,
   })
   if (epoch !== useSession.getState().epoch) throw new DOMException('会话已切换', 'AbortError')
+  // AI 筛选是列表内的可选操作，权限拒绝由弹窗提示，保留当前查询和输入。
+  const redirectOnDenied = url !== api + 'ai/filter/capabilities' && url !== api + 'ai/filter/parse'
   if (res.status === 401 || res.status === 403) {
-    return unwrap<T>({
-      code: res.status,
-      msg: res.status === 401 ? '认证失败，请重新登录' : '暂无访问权限',
-      data: null as T,
-    })
+    return unwrap<T>(
+      {
+        code: res.status,
+        msg: res.status === 401 ? '认证失败，请重新登录' : '暂无访问权限',
+        data: null as T,
+      },
+      redirectOnDenied,
+    )
   }
   if (isFile && res.status === 200) {
     await saveResponse(res.data, res.headers['content-disposition'] || '')
@@ -179,7 +184,7 @@ export async function call<T = Row>(
     throw Error('服务异常 HTTP ' + res.status)
   }
   if (epoch !== useSession.getState().epoch) throw new DOMException('会话已切换', 'AbortError')
-  return unwrap(result as Result<T>)
+  return unwrap(result as Result<T>, redirectOnDenied)
 }
 export async function login(data: Row, code: boolean) {
   const key = await publicKey()

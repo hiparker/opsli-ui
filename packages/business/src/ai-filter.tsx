@@ -7,8 +7,18 @@ import { changeType, filterContext, previewConditions } from './filter-changes'
 import { Pick, Value, useFilterChoices, useTask, useUI, useWide } from './ui'
 import { FilterCondition } from './filter-condition'
 
-type Status = { enabled: boolean; remote: boolean; version: number }
+type Status = { enabled: boolean; remote: boolean; version: number; reason?: string | null }
 const endpoint = api + 'ai/filter/'
+
+function filterError(error: unknown, checking = false) {
+  if (error instanceof BusinessError) {
+    if (error.code === 403 || error.code === 100210) return '没有该列表的 AI 筛选权限，请联系管理员核对查询权限'
+    if (error.code === 10600) return '当前服务的演示模式限制了 AI 筛选'
+    if (error.code === 10107) return '模型配置已变更，请重新打开 AI 筛选'
+    if (error.code === 50181) return error.message
+  }
+  return checking ? '无法获取 AI 筛选状态，请检查网络或稍后重试' : '转换失败，请稍后重试或手动筛选'
+}
 
 export function AiFilter({
   resource,
@@ -148,13 +158,7 @@ export function AiFilter({
         edit(values)
       } catch (e) {
         if (pending.current?.signal.aborted) return
-        warn(
-          e instanceof BusinessError
-            ? e.code === 10107
-              ? '模型配置已变更，请重新打开 AI 筛选'
-              : e.message
-            : '转换失败，请稍后重试或手动筛选',
-        )
+        warn(filterError(e))
       }
     })
   }
@@ -277,10 +281,16 @@ export function AiFilter({
           <p className="pref-note">可筛选字段　{source.map((f) => f.label).join('、')}</p>
           {status.isPending ? (
             <p role="status">正在检查模型服务…</p>
-          ) : status.isError || !status.data.enabled ? (
+          ) : status.isError || !status.data?.enabled ? (
             <div className="pref-bar">
-              <span role="alert">模型暂不可用，可关闭后手动筛选</span>
-              <Button onClick={() => void status.refetch()}>重新检查</Button>
+              <span role="alert">
+                {status.isError
+                  ? filterError(status.error, true)
+                  : status.data?.reason || '模型暂不可用，可关闭后手动筛选'}
+              </span>
+              <Button disabled={status.isFetching} onClick={() => void status.refetch()}>
+                重新检查
+              </Button>
             </div>
           ) : (
             <p className="pref-note">
