@@ -4455,3 +4455,145 @@ test('智能表格在业务列表无模型时仍可用，系统列表只开放�
   }
   expect(aiRequests).toEqual(['capabilities', 'capabilities'])
 })
+
+test('AI 全局设置可直达、初始化和停用，策略冲突保留输入，普通开发人员不可见', async ({ page }, info) => {
+  let admin = true
+  let conflict = false
+  let policy = {
+    enabled: false,
+    version: 0,
+    endpoints: [] as string[],
+    keyState: 'EMPTY',
+    restricted: false,
+  }
+  let reads = 0
+  let probes = 0
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  await page.route('**/opsli-boot/**', async (route) => {
+    const req = route.request()
+    const action = new URL(req.url()).pathname.split('/').pop()!
+    const data: Record<string, unknown> = {
+      getInfo: {
+        ...testUser,
+        izSuperAdmin: admin,
+        perms: [
+          'system_options_select',
+          'system_options_update',
+          'dev_generator_select',
+          'dev_generator_model',
+        ],
+      },
+      findMenuTree: [
+        ...testMenus,
+        {
+          path: '/system',
+          component: 'Layout',
+          title: '系统配置',
+          children: [
+            { path: 'set', title: '系统设置', component: 'views/modules/system/setManagement/index' },
+          ],
+        },
+      ],
+      findAllOptions: {},
+      unread: 0,
+      configuration: {
+        globalEnabled: policy.enabled,
+        customReady: policy.keyState === 'READY' && !!policy.endpoints.length,
+        setting: { model: 'one', enabled: true, version: 1, dailyLimit: 100, timeoutSeconds: 10 },
+        models: ['one'],
+        configured: true,
+        usedToday: 0,
+      },
+    }
+    if (action === 'test') probes++
+    if (action === 'initialize') {
+      expect(req.postDataJSON()).toEqual({ version: 0 })
+      policy = { ...policy, version: 1, keyState: 'READY' }
+      data.initialize = true
+    }
+    if (action === 'global') {
+      if (req.method() === 'GET') {
+        reads++
+        data.global = policy
+      } else {
+        const change = req.postDataJSON()
+        if (conflict) return route.fulfill({ json: { code: 10107, msg: 'conflict' } })
+        expect(Object.keys(change).sort()).toEqual(['enabled', 'endpoints', 'version'])
+        expect(change.version).toBe(policy.version)
+        policy = { ...policy, ...change, version: policy.version + 1 }
+        data.global = true
+      }
+    }
+    await route.fulfill({ json: { code: 0, data: data[action] } })
+  })
+  const confirm = () =>
+    page
+      .getByRole('button', { name: /^确\s*认$/ })
+      .last()
+      .click()
+  const main = await view(page, '/system/settings/ai')
+  const testConnection = main.getByRole('button', { name: '测试连接' })
+  await expect(testConnection).toBeDisabled()
+  await main.getByText('AI 全局设置', { exact: true }).click()
+  const settings = page.locator('.ai-global:visible')
+  await settings.getByRole('button', { name: '初始化主密钥' }).click()
+  await confirm()
+  await expect(settings.getByText('已初始化', { exact: true })).toBeVisible()
+  const addresses = settings.getByLabel('允许的服务地址')
+  const toggle = settings.getByLabel('启用 AI 服务')
+  const save = settings.getByRole('button', { name: '保存全局设置' })
+  await toggle.click()
+  await addresses.fill('http://bad.example.invalid')
+  await save.click()
+  await expect(settings.getByRole('alert')).toContainText('HTTPS')
+  await addresses.fill('https://gateway.example.invalid')
+  await save.click()
+  await confirm()
+  await expect(save).toBeDisabled()
+  await expect(settings.getByText('开启', { exact: true })).toBeVisible()
+  await expect(addresses).toHaveValue('https://gateway.example.invalid')
+  await settings.getByText('前往模型配置').click()
+  await expect(testConnection).toBeEnabled()
+  await main.getByText('AI 全局设置', { exact: true }).click()
+  await toggle.click()
+  await save.click()
+  await confirm()
+  await expect(settings.getByText('关闭', { exact: true })).toBeVisible()
+  expect(policy.enabled).toBe(false)
+  await expect(page.getByText('AI 全局设置已保存').last()).toBeHidden()
+  await expect(page.getByRole('button',{name:/^确\s*认$/}).last()).toBeHidden()
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(width)
+    if (process.env.OPSLI_SHOTS)
+      await page.screenshot({
+        path: process.env.OPSLI_SHOTS + '/' + info.project.name + width + '.png',
+        fullPage: true,
+        animations: 'disabled',
+      })
+  }
+  conflict = true
+  await addresses.fill('https://other.example.invalid')
+  await save.click()
+  await confirm()
+  await expect(settings.getByRole('alert')).toContainText('已保留')
+  await expect(addresses).toHaveValue('https://other.example.invalid')
+  await settings.getByText('撤销修改').click()
+  await page.locator('.settings-groups').getByRole('button', { name: '系统默认' }).click()
+  await expect(settings).toHaveCount(0)
+  await page.locator('.settings-groups').getByRole('button', { name: 'AI 全局设置' }).click()
+  await expect(settings).toBeVisible()
+  await expect(settings.getByText('关闭', { exact: true })).toBeVisible()
+  const before = reads
+  admin = false
+  await page.reload()
+  await expect(page.locator('.settings-edit:visible')).toBeVisible()
+  await expect(page.getByText('AI 全局设置')).toHaveCount(0)
+  expect(reads).toBe(before)
+  expect(probes).toBe(0)
+})
