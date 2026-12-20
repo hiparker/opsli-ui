@@ -1734,6 +1734,14 @@
             content: "发布3.3.4",
             timestamp: "2026-12-20",
           },
+          {
+            content: "React 双前端新增 AI 全局设置，支持统一控制模型调用、初始化主密钥和管理可信服务地址",
+            timestamp: "2026-12-20",
+          },
+          {
+            content: "发布3.3.5",
+            timestamp: "2026-12-20",
+          },
         ];
         data.map((item, index) => {
           if (index === data.length - 1) {
