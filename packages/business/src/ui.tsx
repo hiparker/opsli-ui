@@ -35,7 +35,7 @@ export type PanelProps = Content & {
   wide?: boolean
   size?: 'confirm' | 'small' | 'normal' | 'large' | 'detail'
   dirty?: boolean
-  drawer?: 'standard' | 'wide'
+  drawer?: 'standard' | 'wide' | 'full'
   action?: string
   back?: () => void
   footer?: ReactNode

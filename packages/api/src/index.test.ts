@@ -151,7 +151,7 @@ it('行锁仍保留当前输入', () => {
   report(new BusinessError(10100, '记录锁定'))
   expect(useSession.getState().notice?.text).toContain('保留')
 })
-it('AI 筛选在弹窗内处理权限拒绝，普通接口仍跳转，登录失效仍退出', async () => {
+it('AI 筛选与分析在弹窗内处理权限拒绝，普通接口仍跳转，登录失效仍退出', async () => {
   location.hash = '#/list'
   session('mock')
   useSession.setState({ user: testUser })
@@ -160,9 +160,13 @@ it('AI 筛选在弹窗内处理权限拒绝，普通接口仍跳转，登录失�
     .mockResolvedValueOnce(denied)
     .mockResolvedValueOnce({ ...response(null), data: '{"code":100210}' })
     .mockResolvedValueOnce(denied)
+    .mockResolvedValueOnce(denied)
+    .mockResolvedValueOnce(denied)
     .mockResolvedValueOnce({ ...response(null), status: 401 })
   await expect(call(api + 'ai/filter/capabilities')).rejects.toMatchObject({ code: 403 })
   await expect(call(api + 'ai/filter/parse', 'post')).rejects.toMatchObject({ code: 100210 })
+  await expect(call(api + 'ai/filter/ask', 'post')).rejects.toMatchObject({ code: 403 })
+  await expect(call(api + 'ai/filter/analysis', 'post')).rejects.toMatchObject({ code: 403 })
   expect(location.hash).toBe('#/list')
   await expect(call(api + 'test')).rejects.toMatchObject({ code: 403 })
   expect(location.hash).toBe('#/401')

@@ -161,8 +161,12 @@ export async function call<T = Row>(
     validateStatus: () => true,
   })
   if (epoch !== useSession.getState().epoch) throw new DOMException('会话已切换', 'AbortError')
-  // AI 筛选是列表内的可选操作，权限拒绝由弹窗提示，保留当前查询和输入。
-  const redirectOnDenied = url !== api + 'ai/filter/capabilities' && url !== api + 'ai/filter/parse'
+  // AI 筛选与分析是列表内的可选操作，权限拒绝由弹窗提示，保留当前查询和输入。
+  const redirectOnDenied =
+    url !== api + 'ai/filter/capabilities' &&
+    url !== api + 'ai/filter/parse' &&
+    url !== api + 'ai/filter/ask' &&
+    url !== api + 'ai/filter/analysis'
   if (res.status === 401 || res.status === 403) {
     return unwrap<T>(
       {

@@ -95,7 +95,9 @@ export function Panel({
       e.key === 'Enter' &&
       e.target instanceof HTMLInputElement &&
       e.target.type !== 'search' &&
-      !e.target.closest('form,[role=combobox],.arco-select,.ant-select,.arco-picker,.ant-picker,.cm-editor') &&
+      !e.target.closest(
+        'form,[role=combobox],.arco-select,.ant-select,.arco-picker,.ant-picker,.cm-editor',
+      ) &&
       save &&
       !busy
     ) {
@@ -120,21 +122,29 @@ export function Panel({
     return (
       <Drawer
         open={open}
-        width={drawer === 'wide' ? 'min(1220px, max(920px, 78vw), 96vw)' : 'min(760px, 96vw)'}
+        width={
+          drawer === 'full'
+            ? '100vw'
+            : drawer === 'wide'
+              ? 'min(1220px, max(920px, 78vw), 96vw)'
+              : 'min(760px, 96vw)'
+        }
         title={rest.title}
         close={cancel}
         after={close}
         footer={
-          <div className="drawer-actions">
-            <Button disabled={busy} onClick={cancel}>
-              {save ? '取消' : '关闭'}
-            </Button>
-            {save && (
-              <Button primary busy={busy} onClick={save}>
-                {rest.action || '保存'}
+          rest.footer ?? (
+            <div className="drawer-actions">
+              <Button disabled={busy} onClick={cancel}>
+                {save ? '取消' : '关闭'}
               </Button>
-            )}
-          </div>
+              {save && (
+                <Button primary busy={busy} onClick={save}>
+                  {rest.action || '保存'}
+                </Button>
+              )}
+            </div>
+          )
         }
       >
         {content}

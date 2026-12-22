@@ -2452,7 +2452,19 @@ test('平台模型配置冲突保留输入，连接测试和记录按周期分�
     await dialog.getByLabel('允许助手调用').click()
     await dialog.getByLabel('每日额度（次）').fill('25')
   }
+  const saveButton = button('保存配置')
+  await expect(saveButton).toBeDisabled()
   await edit()
+  await expect(saveButton).toBeEnabled()
+  await expect(saveButton).toHaveCSS('box-shadow', 'none')
+  await expect
+    .poll(() =>
+      saveButton.evaluate((el) => {
+        const text = el.querySelector('span') ?? el
+        return getComputedStyle(text).color === getComputedStyle(el).color
+      }),
+    )
+    .toBe(true)
   await expect(button('测试连接')).toBeDisabled()
   await dialog.getByLabel('超时（秒）').fill('21')
   await button('保存配置').click()
@@ -2762,6 +2774,8 @@ test('自定义模型配置加密提交、换址重填密钥，单一生成入�
     await button('配置自定义服务').click()
     const address = dialog.getByLabel('API 地址'),
       password = dialog.getByLabel('API Key')
+    await address.fill('http://localhost/v1')
+    await expect(password).toHaveAttribute('placeholder', /可留空/)
     await address.fill('http://' + host)
     await dialog.getByLabel('模型名称').fill('alpha')
     await dialog.getByLabel('允许助手调用').click()
@@ -3699,6 +3713,11 @@ test('平台开发者可选择业务表租户模式，已保存的租户字段�
   await expect(dialog).toContainText('普通业务表')
 })
 
+async function openFilterEditor(page: Page, main: Locator) {
+  await main.getByRole('button', { name: 'AI 助手' }).click()
+  await panel(page).getByRole('button', { name: '筛选编辑器' }).click()
+}
+
 test('AI 筛选先预览，编辑后确认，保存复用和取消不再请求模型', async ({ page }, info) => {
   await page.addInitScript(
     (key) => localStorage.setItem(key, 'mock'),
@@ -3711,7 +3730,7 @@ test('AI 筛选先预览，编辑后确认，保存复用和取消不再请求�
     const req = route.request(),
       url = new URL(req.url()),
       p = url.pathname.split('/').pop()!
-    if (p === 'findPage') queries.push(url.searchParams)
+    if (p === 'findPage' && !url.searchParams.has('statsGroup')) queries.push(url.searchParams)
     if (p === 'parse') calls.push(req.postDataJSON())
     const data: Record<string, unknown> = {
       unread: 0,
@@ -3733,8 +3752,8 @@ test('AI 筛选先预览，编辑后确认，保存复用和取消不再请求�
   await expect(main.getByText('只留在列表').first()).toBeVisible()
   const count = queries.length
   await expect(main.getByText('智能导入', { exact: true })).toHaveCount(0)
-  const open = main.getByRole('button', { name: 'AI 筛选' })
-  await open.click()
+  const open = () => openFilterEditor(page, main)
+  await open()
   const dialog = panel(page)
   await expect(dialog).toContainText('可能计费')
   await expect(dialog).not.toContainText('只留在列表')
@@ -3771,14 +3790,14 @@ test('AI 筛选先预览，编辑后确认，保存复用和取消不再请求�
   await dialog.getByLabel('应用一月汽车').click()
   await expect(main.getByText('星云', { exact: true }).first()).toBeVisible()
   await expect(main.getByPlaceholder('品牌', { exact: true })).toHaveValue('星云')
-  await open.click()
+  await open()
   await expect(dialog).toContainText('可能计费')
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(main.getByPlaceholder('品牌', { exact: true })).toHaveValue('星云')
   expect(calls).toHaveLength(1)
   const before = queries.length
-  await open.click()
+  await open()
   await dialog.getByRole('textbox').fill(text)
   await dialog.getByText('生成条件').click()
   await expect(dialog.getByText('预览筛选条件')).toBeVisible()
@@ -3791,7 +3810,7 @@ test('AI 筛选先预览，编辑后确认，保存复用和取消不再请求�
   await expect(main.getByPlaceholder('品牌', { exact: true })).toHaveValue('星云')
   expect(queries).toHaveLength(before)
   enabled = false
-  await open.click()
+  await open()
   await expect(dialog).toContainText('模型暂不可用')
   await expect(dialog.getByText('生成条件')).toHaveCount(0)
   await page.keyboard.press('Escape')
@@ -3926,7 +3945,7 @@ test('AI 追问沿用已生效条件，预览差异可编辑，撤销和重查�
     const req = route.request()
     const url = new URL(req.url())
     const p = url.pathname.split('/').pop()!
-    if (p === 'findPage') queries.push(url.searchParams)
+    if (p === 'findPage' && !url.searchParams.has('statsGroup')) queries.push(url.searchParams)
     if (p === 'parse') {
       calls.push(req.postDataJSON())
       await new Promise((resolve) => setTimeout(resolve, 150))
@@ -3960,7 +3979,7 @@ test('AI 追问沿用已生效条件，预览差异可编辑，撤销和重查�
     await route.fulfill({ json: { code: 0, data: data[p] } })
   })
   const main = await view(page, '/gentest/carinfo')
-  const open = main.getByRole('button', { name: 'AI 筛选' })
+  const open = () => openFilterEditor(page, main)
   const dialog = panel(page)
   const desc = dialog.locator('#ai-query')
   const brandInput = main.getByPlaceholder('品牌', { exact: true })
@@ -3970,7 +3989,7 @@ test('AI 追问沿用已生效条件，预览差异可编辑，撤销和重查�
   await brandInput.fill('草稿')
   const original = queries.length
   const generate = async (text: string, restart = false) => {
-    await open.click()
+    await open()
     await expect(dialog).toContainText('可能计费')
     if (restart) await dialog.getByText('重新查询', { exact: true }).click()
     await desc.fill(text)
@@ -4011,7 +4030,7 @@ test('AI 追问沿用已生效条件，预览差异可编辑，撤销和重查�
   await confirm()
   await expect.poll(() => queries.at(-1)?.get('carBrand_LIKE')).toBeNull()
   await expect(main.getByText('列表结果-全部-2026-11-01').first()).toBeVisible()
-  await open.click()
+  await open()
   await dialog.getByText('撤销上次修改').click()
   await expect(dialog).toHaveCount(0)
   // 命中列表缓存时无需额外请求，直接核对恢复的筛选和结果行。
@@ -4054,7 +4073,7 @@ test('AI 追问沿用已生效条件，预览差异可编辑，撤销和重查�
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(brandInput).toHaveValue('青禾')
   await main.getByRole('button', { name: /^重\s*置$/ }).click()
-  await open.click()
+  await open()
   await expect(dialog.getByText('撤销上次修改')).toHaveCount(0)
   await expect(dialog.getByText('继续筛选')).toHaveCount(0)
 })
@@ -4091,7 +4110,7 @@ test('AI 追问切换模块后丢弃晚到的旧响应', async ({ page }, info) 
   const main = await view(page, '/gentest/carinfo')
   await main.getByPlaceholder('品牌', { exact: true }).fill('原品牌')
   await main.getByRole('button', { name: /^查\s*询$/ }).click()
-  await main.getByRole('button', { name: 'AI 筛选' }).click()
+  await openFilterEditor(page, main)
   await panel(page).locator('#ai-query').fill('换个品牌')
   await panel(page).getByText('生成条件').click()
   await expect.poll(() => calls).toBe(1)
@@ -4105,7 +4124,7 @@ test('AI 追问切换模块后丢弃晚到的旧响应', async ({ page }, info) 
   })
   await expect(main).toBeVisible()
   await expect(panel(page)).toHaveCount(0)
-  await main.getByRole('button', { name: 'AI 筛选' }).click()
+  await openFilterEditor(page, main)
   await expect(panel(page).locator('#ai-query')).toHaveValue('')
   await expect(panel(page)).not.toContainText('过期条件')
   expect(calls).toBe(1)
@@ -4125,7 +4144,7 @@ test('组合筛选按字段分组，翻页、方案重载和 AI 追问保留多�
     const url = new URL(req.url())
     const p = url.pathname.split('/').pop()!
     const params = url.searchParams
-    if (p === 'findPage') queries.push(params)
+    if (p === 'findPage' && !url.searchParams.has('statsGroup')) queries.push(params)
     if (p === 'parse') prompts.push(req.postDataJSON())
     if (p === 'capabilities') capabilities++
     const data: Record<string, unknown> = {
@@ -4193,7 +4212,7 @@ test('组合筛选按字段分组，翻页、方案重载和 AI 追问保留多�
   expect(capabilities).toBe(0)
   expect(prompts).toHaveLength(0)
   await page.setViewportSize({ width: 390, height: 844 })
-  await main.getByRole('button', { name: 'AI 筛选' }).click()
+  await openFilterEditor(page, main)
   await expect(dialog).toContainText('星河,办公 或 青禾商贸')
   await dialog.locator('#ai-query').fill('品牌再加极光')
   await dialog.getByText('生成条件').click()
@@ -4415,7 +4434,7 @@ test('租户 AI 筛选只需列表查询权限，重新检查不发送描述，�
     await route.fulfill({ json: { code: 0, data: data[endpoint] } })
   })
   const main = await view(page, '/gentest/test')
-  await main.getByRole('button', { name: 'AI 筛选' }).click()
+  await openFilterEditor(page, main)
   const dialog = panel(page)
   await expect(dialog.getByRole('alert')).toHaveText(state)
   const text = '查名称包含甲的记录'
@@ -4484,7 +4503,7 @@ test('智能表格在业务列表无模型时仍可用，系统列表只开放�
     ['/gentest/user', '姓名', 'name_LIKE', 'birth'],
   ]) {
     const main = await view(page, path)
-    const ai = main.getByRole('button', { name: 'AI 筛选' })
+    const ai = main.getByRole('button', { name: 'AI 助手' })
     if (!path.startsWith('/gentest/')) await expect(ai).toHaveCount(0)
     else {
       await ai.click()
@@ -4501,6 +4520,7 @@ test('智能表格在业务列表无模型时仍可用，系统列表只开放�
     await expect(dialog).toHaveCount(0)
     await main.getByRole('button', { name: '智能统计' }).click()
     await expect(dialog.locator('.stats-heading strong')).toHaveText('0')
+    await expect(dialog.getByRole('button', { name: 'AI 数据分析' })).toHaveCount(0)
     expect(stats.at(-1)?.get('statsGroup')).toBe(dimension)
     expect(stats.at(-1)?.getAll(key)).toEqual(['甲', '乙'])
     await page.keyboard.press('Escape')
@@ -4645,14 +4665,15 @@ test('AI 全局设置可直达、初始化、按需限制地址和停用，策�
   await addresses.fill('http://bad.example.invalid')
   await save.click()
   await expect(settings.getByRole('alert')).toContainText('HTTPS')
-  await addresses.fill('https://gateway.example.invalid')
+  const approved = 'https://gateway.example.invalid\nhttp://localhost/v1'
+  await addresses.fill(approved)
   await save.click()
   await confirm()
   await expect(settings).toHaveAttribute('data-dirty', 'false')
   await expect(save).toBeDisabled()
   expect(policy.allowlistEnabled).toBe(true)
   await expect(settings.getByText('开启', { exact: true })).toBeVisible()
-  await expect(addresses).toHaveValue('https://gateway.example.invalid')
+  await expect(addresses).toHaveValue(approved)
   await allowlist.click()
   await expect(addresses).toHaveCount(0)
   await save.click()
@@ -4666,7 +4687,7 @@ test('AI 全局设置可直达、初始化、按需限制地址和停用，策�
   await main.getByText('AI 全局设置', { exact: true }).click()
   await expect(addresses).toHaveCount(0)
   await allowlist.click()
-  await expect(addresses).toHaveValue('https://gateway.example.invalid')
+  await expect(addresses).toHaveValue(approved)
   await toggle.click()
   await save.click()
   await confirm()
@@ -4698,4 +4719,868 @@ test('AI 全局设置可直达、初始化、按需限制地址和停用，策�
   await expect(page.getByText('AI 全局设置')).toHaveCount(0)
   expect(reads).toBe(before)
   expect(probes).toBe(0)
+})
+
+test('数据分析按已授权指标聚合，切换图表、对比和下钻不请求模型', async ({ page }, info) => {
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  const requests: URLSearchParams[] = []
+  const model: string[] = []
+  const metrics = [
+    { id: 'count', label: '记录数' },
+    { id: 'sum.money', label: '金额合计' },
+  ]
+  await page.route('**/opsli-boot/**', async (route) => {
+    const url = new URL(route.request().url())
+    const endpoint = url.pathname.split('/').pop()!
+    if (url.pathname.includes('/ai/') || url.pathname.includes('/generator/')) model.push(endpoint)
+    const params = url.searchParams
+    const data: Record<string, unknown> = {
+      unread: 0,
+      getInfo: { ...testUser, tenantId: '42', perms: ['gentest_user_select'] },
+      findMenuTree: [
+        ...testMenus,
+        { path: '/gentest/user', title: '示例用户', component: 'views/modules/gentest/user/index' },
+      ],
+      findPage: { total: 1, rows: [{ id: 'initial', name: '原列表记录' }] },
+    }
+    const field = params.get('statsGroup')
+    if (endpoint === 'findPage' && field) {
+      requests.push(params)
+      const metric = params.get('statsMetric') || 'count'
+      const detailKey = params.get('statsKey')
+      const grain = params.get('statsGrain')
+      const groups = [
+        {
+          key: 'first',
+          value: grain === 'day' ? '2026-01-01' : grain === 'year' ? '2026' : '2026-01',
+          count: 2,
+          amount: metric === 'count' ? '2' : '1200.25',
+          previous: { period: '2025-12', amount: '1000', percent: '20.03' },
+          yearAgo: { period: '2025-01', amount: '0' },
+        },
+        {
+          key: 'second',
+          value: grain === 'day' ? '2025-12-31' : grain === 'year' ? '2025' : '2025-12',
+          count: 1,
+          amount: metric === 'count' ? '1' : '1000',
+        },
+      ]
+      data.findPage = {
+        total: detailKey ? 1 : 3,
+        rows: detailKey ? [{ id: 'drill', name: '授权范围内的明细' }] : [],
+        statistics: {
+          field,
+          grain,
+          metrics,
+          metric,
+          compared: !!params.get('statsCompare'),
+          amount: metric === 'count' ? '3' : '2200.25',
+          detailKey,
+          groups: detailKey ? [] : groups,
+          more: false,
+        },
+      }
+    }
+    await route.fulfill({ json: { code: 0, data: data[endpoint] } })
+  })
+  const main = await view(page, '/gentest/user')
+  const dialog = panel(page)
+  await main.getByRole('button', { name: '智能统计' }).click()
+  await expect(dialog.locator('.stats-heading strong')).toHaveText('3')
+  await dialog.getByText('占比图', { exact: true }).click()
+  await expect(dialog.locator('.stats-chart canvas')).toBeVisible()
+  expect(requests).toHaveLength(1)
+  await dialog.locator('.stats-metric .arco-select,.stats-metric .ant-select').click()
+  await page
+    .locator('.ant-select-item-option:visible,.arco-select-option:visible')
+    .getByText('金额合计', { exact: true })
+    .first()
+    .click()
+  await expect(dialog.locator('.stats-heading strong')).toHaveText('2,200.25')
+  await expect(dialog.getByText('+20.03%', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('基期为零', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('占比图', { exact: true })).toHaveCount(0)
+  expect(requests.at(-1)?.get('statsMetric')).toBe('sum.money')
+  await dialog.getByText('按日', { exact: true }).click()
+  await expect(dialog.getByText('2026-01-01', { exact: true })).toBeVisible()
+  await dialog.getByText('按年', { exact: true }).click()
+  await expect(dialog.getByText('2026', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('环比', { exact: true })).toHaveCount(0)
+  await dialog.getByText('按月', { exact: true }).click()
+  await expect(dialog.getByText('环比', { exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  const before = requests.length
+  for (const name of ['柱状图', '趋势图']) {
+    await dialog.getByText(name, { exact: true }).click()
+    await expect(dialog.locator('.stats-chart canvas')).toBeVisible()
+  }
+  expect(requests).toHaveLength(before)
+  await dialog.locator('.stats-chart-links button').first().click()
+  await expect(dialog.getByText('授权范围内的明细')).toBeVisible()
+  expect(requests.at(-1)?.get('statsKey')).toBe('second')
+  expect(requests.at(-1)?.get('statsGrain')).toBe('month')
+  await dialog.getByText('返回统计').click()
+  await expect(dialog.locator('.stats-chart canvas')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(main.getByText('原列表记录').first()).toBeVisible()
+  expect(model).toEqual([])
+})
+
+test('AI 数据分析对比、下钻和换图只提交一次问题，失败不自动重试', async ({ page }, info) => {
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  const questions: Record<string, unknown>[] = []
+  const stats: URLSearchParams[] = []
+  const metrics = [
+    { id: 'count', label: '记录数' },
+    { id: 'sum.money', label: '金额合计' },
+  ]
+  const period = 'birth:month:2026-12:previous:decrease'
+  await page.route('**/opsli-boot/**', async (route) => {
+    const url = new URL(route.request().url())
+    const endpoint = url.pathname.split('/').pop()!
+    const params = url.searchParams
+    const field = params.get('statsGroup')
+    const data: Record<string, unknown> = {
+      unread: 0,
+      getInfo: { ...testUser, tenantId: '42', perms: ['gentest_user_select'] },
+      findMenuTree: [
+        ...testMenus,
+        { path: '/gentest/user', title: '示例用户', component: 'views/modules/gentest/user/index' },
+      ],
+      findPage: { total: 1, rows: [{ id: 'base', name: '原始名单' }] },
+      capabilities: { enabled: true, remote: true, version: 3 },
+      ask: {
+        intent: 'analyze',
+        plan: {
+          group: 'name',
+          metric: 'sum.money',
+          chart: 'bar',
+          window: period,
+          filters: { money_BEGIN: '10' },
+        },
+      },
+    }
+    if (endpoint === 'ask') {
+      questions.push(route.request().postDataJSON())
+      if (questions.length > 1)
+        return route.fulfill({ json: { code: 50181, msg: '平台今日模型调用额度已用完' } })
+    }
+    if (endpoint === 'findPage' && field) {
+      stats.push(params)
+      const detailKey = params.get('statsKey')
+      const comparing = params.has('statsWindow')
+      const baseline = { period: '2026-11', amount: '2000', delta: '-400', percent: '-20' }
+      data.findPage = {
+        total: detailKey ? 1 : 2,
+        rows: detailKey ? [{ id: 'first', name: '可见明细' }] : [],
+        statistics: {
+          field,
+          metrics,
+          detailKey,
+          metric: params.get('statsMetric') || 'count',
+          grain: params.get('statsGrain'),
+          compared: true,
+          amount: '1600',
+          more: false,
+          ...(comparing
+            ? {
+                window: {
+                  field: 'birth',
+                  grain: 'month',
+                  current: '2026-12',
+                  baseline: '2026-11',
+                  mode: 'previous',
+                  sort: 'decrease',
+                },
+                baseline,
+              }
+            : {}),
+          groups: detailKey
+            ? []
+            : [
+                {
+                  key: 'a',
+                  value: '陈明',
+                  count: 1,
+                  amount: '500',
+                  previous: { period: '2026-11', amount: '1000', delta: '-500', percent: '-50' },
+                },
+                {
+                  key: 'b',
+                  value: '陈丽',
+                  count: 1,
+                  amount: '1100',
+                  previous: { period: '2026-11', amount: '1000', delta: '100', percent: '10' },
+                },
+              ],
+        },
+      }
+    }
+    await route.fulfill({ json: { code: 0, data: data[endpoint] } })
+  })
+  const main = await view(page, '/gentest/user')
+  const dialog = panel(page)
+  await main.getByRole('button', { name: '组合筛选' }).click()
+  await dialog.getByPlaceholder('姓名（包含）', { exact: true }).fill('陈')
+  await dialog.getByText('确认查询', { exact: true }).click()
+  await main.getByRole('button', { name: 'AI 助手' }).click()
+  await expect(dialog).toContainText('远程模型')
+  await expect(dialog.locator('.stats-heading strong')).toHaveText('2')
+  expect(questions).toHaveLength(0)
+  const text = '按生日比较十二月和十一月，哪些人的金额合计下降最多？只统计金额至少10的记录'
+  await dialog.getByLabel('向助手提问').fill(text)
+  await dialog.getByRole('button', { name: '发送问题' }).dblclick()
+  await expect(dialog.locator('.stats-chart canvas')).toBeVisible()
+  expect(questions).toEqual([
+    {
+      resource: 'gentest/user',
+      version: 3,
+      remote: true,
+      text,
+      context: { plan: { group: 'name', metric: 'count', chart: 'bar' }, keys: ['name_LIKE'], editable: [] },
+      nonce: expect.stringMatching(/^[a-f0-9]{32}$/),
+    },
+  ])
+  await expect(dialog.locator('.analysis-insight')).toContainText('减少 400（-20%）')
+  await expect(dialog.locator('.analysis-insight')).toContainText('减少 500（-50%）')
+  await dialog.getByText('表格', { exact: true }).click()
+  await expect(dialog.getByText('变化量', { exact: true })).toBeVisible()
+  await dialog.getByText('柱状图', { exact: true }).click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await dialog.locator('.stats-chart-links button').first().click()
+  await expect(dialog.getByText('可见明细', { exact: true }).first()).toBeVisible()
+  const drill = stats.at(-1)!
+  expect(drill.get('name_LIKE')).toBe('陈')
+  expect(drill.get('money_BEGIN')).toBe('10')
+  expect(drill.get('statsWindow')).toBe(period)
+  expect(drill.get('statsKey')).toBe('a')
+  await dialog.getByText('返回统计').click()
+  await expect(dialog.getByLabel('向助手提问')).toHaveValue('')
+  expect(questions).toHaveLength(1)
+  await dialog.getByLabel('向助手提问').fill('按姓名统计人数')
+  await dialog.getByRole('button', { name: '发送问题' }).click()
+  await expect(dialog).toContainText('平台今日模型调用额度已用完')
+  expect(questions[1].context).toEqual({
+    plan: { group: 'name', metric: 'sum.money', chart: 'bar', window: period },
+    keys: ['name_LIKE', 'money_BEGIN'],
+    editable: ['money_BEGIN'],
+  })
+  await dialog.getByRole('button', { name: '重新开始' }).click()
+  await expect(dialog.locator('.stats-heading strong')).toHaveText('2')
+  expect(stats.at(-1)?.has('statsWindow')).toBe(false)
+  expect(stats.at(-1)?.has('money_BEGIN')).toBe(false)
+  expect(questions).toHaveLength(2)
+})
+
+test('AI 助手从概览到排名和第二组明细零调用，能澄清并连续缩小范围', async ({ page }, info) => {
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  const questions: Record<string, unknown>[] = []
+  const stats: URLSearchParams[] = []
+  let release!: () => void
+  const late = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let lastList: URLSearchParams | undefined
+  await page.route('**/opsli-boot/**', async (route) => {
+    const url = new URL(route.request().url())
+    const endpoint = url.pathname.split('/').pop()!
+    const params = url.searchParams
+    const field = params.get('statsGroup')
+    const data: Record<string, unknown> = {
+      unread: 0,
+      getInfo: { ...testUser, tenantId: '42', perms: ['gentest_test_select'] },
+      findMenuTree: [{ path: '/gentest/test', title: '业务测试', component: 'views/modules/test/index' }],
+      capabilities: { enabled: true, remote: true, version: 3 },
+      findPage: { total: 1, rows: [{ id: 'normal', name: '原列表数据' }] },
+    }
+    if (endpoint === 'ask') {
+      questions.push(route.request().postDataJSON())
+      if (questions.length === 4) await late
+      data.ask =
+        questions.length === 4
+          ? { intent: 'detail', index: 1 }
+          : questions.length === 1
+            ? { intent: 'filter', filters: { name_LIKE: '合同' } }
+            : questions.length === 2
+              ? { intent: 'analyze', plan: { group: 'type', metric: 'count', chart: 'pie' } }
+              : { intent: 'clarify', reason: 'group' }
+    }
+    if (endpoint === 'findPage' && !field) lastList = params
+    if (endpoint === 'findPage' && field) {
+      stats.push(params)
+      const detailKey = params.get('statsKey')
+      const focus = params.get('name_LIKE') === '合同'
+      const groups = [
+        { key: 'first', value: '报价', count: 6 },
+        { key: 'second', value: '合同', count: 4 },
+        { key: 'third', value: '回访', count: 2 },
+      ]
+      const byName = [
+        { key: 'a', value: '甲', count: 6 },
+        { key: 'b', value: '乙', count: 6 },
+      ]
+      data.findPage = {
+        total: detailKey || focus ? 4 : 12,
+        rows: detailKey ? [{ id: 'detail', name: '本租户合同明细' }] : [],
+        statistics: {
+          field,
+          detailKey,
+          metric: 'count',
+          metrics: [{ id: 'count', label: '记录数' }],
+          groups: detailKey ? [] : focus ? [groups[1]] : field === 'name' ? byName : groups,
+          more: false,
+        },
+      }
+    }
+    await route.fulfill({ json: { code: 0, data: data[endpoint] } })
+  })
+  const main = await view(page, '/gentest/test')
+  await expect(main.getByRole('button', { name: 'AI 筛选' })).toHaveCount(0)
+  await main.getByRole('button', { name: 'AI 助手' }).click()
+  const drawer = panel(page)
+  const question = drawer.getByLabel('向助手提问')
+  const ask = async (text: string) => {
+    await question.fill(text)
+    await drawer.getByRole('button', { name: '发送问题' }).click()
+  }
+  await expect(drawer.locator('.stats-heading strong')).toHaveText('12')
+  await expect(drawer).toContainText('远程模型')
+  expect(stats.at(-1)?.get('statsGroup')).toBe('type')
+  await ask('都有啥数据')
+  await expect(drawer.locator('.assistant-toolbar')).toContainText('都有啥数据')
+  await expect(drawer.locator('.analysis-insight')).toContainText('50%')
+  await ask('按名称分组')
+  await expect(drawer.locator('.analysis-dimension')).toContainText('按名称分组')
+  await expect(drawer.locator('.analysis-insight')).toHaveText('名称中「甲」、「乙」并列最多，各有 6 条，各占 50%')
+  await ask('有什么类型')
+  await expect(drawer.locator('.analysis-dimension')).toContainText('按类型分组')
+  expect(questions).toHaveLength(0)
+  await ask('按名称分组')
+  await expect(drawer.locator('.analysis-dimension')).toContainText('按名称分组')
+  await ask('那个类型数据最多')
+  await expect(drawer.locator('.analysis-dimension')).toContainText('按类型分组')
+  await expect(drawer.locator('.analysis-insight')).toHaveText('类型中「报价」最多，有 6 条，占 50%')
+  expect(stats.at(-1)?.get('statsGroup')).toBe('type')
+  expect(questions).toHaveLength(0)
+  await ask('哪种最多？')
+  await expect(drawer.locator('.stats-chart canvas')).toBeVisible()
+  await ask('只看第二种')
+  await expect(drawer.getByText('本租户合同明细', { exact: true }).first()).toBeVisible()
+  expect(stats.at(-1)?.get('statsKey')).toBe('second')
+  await drawer.getByText('返回统计').click()
+  await ask('查看第八组')
+  await expect(drawer).toContainText('本页有 3 个分组')
+  await ask('按金额统计')
+  await expect(drawer).toContainText('请从当前可用的指标中选择')
+  await ask('按月看趋势')
+  await expect(drawer).toContainText('当前列表没有可分析的日期')
+  expect(questions).toHaveLength(0)
+  await ask('名称中有合同的记录')
+  await expect(drawer.locator('.stats-heading strong')).toHaveText('4')
+  expect(stats.at(-1)?.get('name_LIKE')).toBe('合同')
+  expect(lastList?.has('name_LIKE')).toBe(false)
+  await ask('换成各类占比')
+  await expect(drawer.getByRole('img', { name: '记录数占比图' })).toBeVisible()
+  expect(questions).toHaveLength(2)
+  expect(questions[1].context).toEqual({
+    keys: ['name_LIKE'],
+    editable: ['name_LIKE'],
+    plan: { group: 'type', metric: 'count', chart: 'bar' },
+  })
+  expect(JSON.stringify(questions[1])).not.toContain('合同')
+  await ask('继续拆分')
+  await expect(drawer).toContainText('想按哪个字段分组')
+  await drawer.getByRole('button', { name: '按类型分组' }).click()
+  await expect(drawer.locator('.assistant-toolbar')).toContainText('按类型分组')
+  expect(questions).toHaveLength(3)
+  try {
+    await ask('看看排在首位的详细记录')
+    await expect.poll(() => questions.length).toBe(4)
+    await drawer.getByRole('button', { name: '上一步' }).click()
+  } finally {
+    release()
+  }
+  await expect(drawer.locator('.assistant-toolbar')).toContainText('换成各类占比')
+  await expect(drawer.getByLabel('向助手提问')).toBeEnabled()
+  await expect(drawer.getByRole('img', { name: '记录数占比图' })).toBeVisible()
+  await drawer.getByText('将附加条件应用到列表', { exact: true }).click()
+  await expect(drawer).toHaveCount(0)
+  await expect.poll(() => lastList?.get('name_LIKE')).toBe('合同')
+})
+
+test('AI 助手能用业务别名、展示口径和波动，推荐追问不扣额度', async ({ page }, info) => {
+  await page.addInitScript(
+    (k) => localStorage.setItem(k, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  let calls = 0
+  const metrics = [
+    { id: 'count', label: '记录数' },
+    {
+      id: 'sum.money',
+      label: '金额合计',
+      aliases: ['总金额'],
+      description: '同名记录分别计入，空金额不计',
+    },
+  ]
+  await page.route('**/opsli-boot/**', async (route) => {
+    const url = new URL(route.request().url())
+    const endpoint = url.pathname.split('/').pop()!
+    const params = url.searchParams
+    const field = params.get('statsGroup')
+    const metric = params.get('statsMetric') || 'count'
+    const byMonth = field === 'birth'
+    const data: Record<string, unknown> = {
+      unread: 0,
+      getInfo: { ...testUser, tenantId: '42', perms: ['gentest_user_select'] },
+      findMenuTree: [
+        { path: '/gentest/user', title: '示例用户', component: 'views/modules/gentest/user/index' },
+      ],
+      capabilities: { enabled: true, remote: true, version: 3 },
+      findPage: {
+        total: 4,
+        rows: [],
+        statistics: field
+          ? {
+              field,
+              metrics,
+              metric,
+              more: false,
+              amount: metric === 'count' ? '4' : '150',
+              grain: params.get('statsGrain'),
+              compared: byMonth,
+              insights: byMonth
+                ? [{ kind: 'fall', groups: 0, percent: '-50' }]
+                : [{ kind: 'share', groups: 3, percent: metric === 'count' ? '75' : '90' }],
+              groups: byMonth
+                ? [
+                    {
+                      key: 'dec',
+                      value: '2026-12',
+                      count: 2,
+                      amount: '50',
+                      previous: { period: '2026-11', amount: '100', delta: '-50', percent: '-50' },
+                    },
+                    { key: 'nov', value: '2026-11', count: 2, amount: '100' },
+                  ]
+                : ['甲', '乙', '丙', '丁'].map((value, i) => ({
+                    key: 'g' + i,
+                    value,
+                    count: 1,
+                    amount: metric === 'count' ? '1' : ['60', '45', '30', '15'][i],
+                  })),
+            }
+          : undefined,
+      },
+    }
+    if (['ask', 'parse', 'analysis'].includes(endpoint)) calls++
+    await route.fulfill({ json: { code: 0, data: data[endpoint] } })
+  })
+  const main = await view(page, '/gentest/user')
+  await main.getByRole('button', { name: 'AI 助手' }).click()
+  const drawer = panel(page)
+  await expect(drawer.locator('.metric-finding')).toContainText('75%')
+  await expect(drawer).toContainText('远程模型')
+  await drawer.getByLabel('向助手提问').fill('总金额是多少？')
+  await drawer.getByRole('button', { name: '发送问题' }).click()
+  await expect(drawer.locator('.metric-definition')).toContainText('同名记录分别计入')
+  await expect(drawer.locator('.metric-finding')).toContainText('90%')
+  await drawer.getByRole('button', { name: '按月看趋势' }).click()
+  await expect(drawer.locator('.metric-finding')).toContainText('下降 50%')
+  await expect(drawer.locator('.stats-chart canvas')).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => drawer.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await drawer.getByRole('button', { name: '按姓名分组' }).click()
+  await expect(drawer.locator('.metric-finding')).toContainText('90%')
+  expect(calls).toBe(0)
+})
+
+test('AI 助手在模型关闭时切换关联指标并按原筛选下钻', async ({ page }, info) => {
+  await page.addInitScript(
+    (k) => localStorage.setItem(k, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  let calls = 0
+  const requests: URLSearchParams[] = []
+  const metrics = [
+    { id: 'count', label: '记录数' },
+    {
+      id: 'related.lines',
+      label: '明细金额合计',
+      category: '主子表联合分析',
+      dimension: '姓名',
+      relationGroup: 'name',
+    },
+    {
+      id: 'related.sector',
+      label: '各行业人数',
+      category: '跨表分析',
+      dimension: '行业',
+      relationGroup: 'name',
+    },
+  ]
+  await page.route('**/opsli-boot/**', async (route) => {
+    const url = new URL(route.request().url())
+    const endpoint = url.pathname.split('/').pop()!
+    const params = url.searchParams
+    const field = params.get('statsGroup')
+    const metric = params.get('statsMetric') || 'count'
+    const detailKey = params.get('statsKey')
+    const amount = metric === 'related.lines' ? '550' : '2'
+    if (['ask', 'analysis', 'parse'].includes(endpoint)) calls++
+    if (endpoint === 'findPage' && field) requests.push(params)
+    const data: Record<string, unknown> = {
+      unread: 0,
+      getInfo: { ...testUser, tenantId: '42', perms: ['gentest_user_select'] },
+      findMenuTree: [
+        { path: '/gentest/user', title: '示例用户', component: 'views/modules/gentest/user/index' },
+      ],
+      capabilities: { enabled: false, remote: false },
+      findPage: {
+        total: 2,
+        rows: detailKey
+          ? [
+              { id: '1', name: '陈甲' },
+              { id: '2', name: '陈乙' },
+            ]
+          : [],
+        statistics: field
+          ? {
+              field,
+              metrics,
+              metric,
+              amount,
+              detailKey,
+              more: false,
+              groups: [
+                { key: 'group1', value: metric === 'related.sector' ? '软件' : '陈', count: 2, amount },
+              ],
+            }
+          : undefined,
+      },
+    }
+    await route.fulfill({ json: { code: 0, data: data[endpoint] } })
+  })
+  const main = await view(page, '/gentest/user')
+  const drawer = panel(page)
+  await main.getByRole('button', { name: '组合筛选' }).click()
+  await drawer.getByPlaceholder('姓名（包含）', { exact: true }).fill('陈')
+  await drawer.getByText('确认查询', { exact: true }).click()
+  await main.getByRole('button', { name: 'AI 助手' }).click()
+  await drawer.getByRole('button', { name: /主子表联合分析/ }).click()
+  await expect(drawer.locator('.stats-heading strong')).toHaveText('550')
+  await drawer.getByRole('button', { name: /跨表分析/ }).click()
+  await expect(drawer.locator('.stats-head')).toContainText('行业')
+  await expect(drawer.locator('.stats-head')).toContainText('占比')
+  await expect(drawer.locator('button.stats-line')).toContainText('100%')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => drawer.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await drawer.locator('button.stats-line').filter({ hasText: '软件' }).click()
+  await expect(drawer.locator('.stats-table')).toContainText('陈甲')
+  expect(requests.at(-1)?.get('statsKey')).toBe('group1')
+  expect(requests.at(-1)?.get('statsMetric')).toBe('related.sector')
+  for (const query of requests) {
+    expect(query.get('statsGroup')).toBe('name')
+    expect(query.get('name_LIKE')).toBe('陈')
+  }
+  expect(calls).toBe(0)
+})
+
+test('AI 助手连续追问追加替换移除与回退，租户切换丢弃迟到结果', async ({ page }, info) => {
+  const key = 'opsli-' + info.project.name + '-session'
+  await page.addInitScript((k) => localStorage.setItem(k, 'mock'), key)
+  const questions: Record<string, unknown>[] = []
+  const stats: URLSearchParams[] = []
+  let tenantId = '42',
+    release!: () => void
+  const late = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/opsli-boot/**', async (route) => {
+    const request = route.request(),
+      url = new URL(request.url())
+    const action = url.pathname.split('/').pop()!
+    const params = url.searchParams
+    const field = params.get('statsGroup')
+    const data: Record<string, unknown> = {
+      getInfo: { ...testUser, tenantId, perms: ['gentest_carinfo_select'] },
+      findMenuTree: [
+        { path: '/gentest/carinfo', title: '汽车信息', component: 'views/modules/gentest/carinfo/index' },
+      ],
+      capabilities: { enabled: true, remote: true, version: 3 },
+      unread: 0,
+      getDictListByCode: [],
+      findPage: { total: 0, rows: [] },
+    }
+    if (action === 'ask') {
+      questions.push(request.postDataJSON())
+      if (tenantId === '43') return route.fulfill({ json: { code: 100210, msg: '无权访问' } })
+      if (questions.length === 6) await late
+      data.ask = [
+        {
+          intent: 'analyze',
+          plan: { metric: 'count', group: 'carBrand', chart: 'bar', filters: { carType_LIKE: '旅行车' } },
+        },
+        { intent: 'filter', filters: { carBrand_LIKE: '星云' } },
+        { intent: 'filter', filters: { carBrand_LIKE: '晴川' }, append: ['carBrand_LIKE'] },
+        { intent: 'filter', filters: { carBrand_LIKE: '星河' } },
+        { intent: 'filter', remove: ['carBrand_LIKE'] },
+        { intent: 'filter', filters: { carBrand_LIKE: '旧租户迟到响应' } },
+      ][questions.length - 1]
+    }
+    if (action === 'findPage' && field) {
+      stats.push(params)
+      const brands = params.getAll('carBrand_LIKE')
+      const total =
+        tenantId === '43' ? 9 : brands.length ? brands.length * 2 : params.has('carType_LIKE') ? 7 : 12
+      data.findPage = {
+        total,
+        rows: [],
+        statistics: {
+          field,
+          metric: 'count',
+          metrics: [{ id: 'count', label: '记录数' }],
+          groups: [{ key: 'row-token', value: '私有分组', count: total }],
+          more: false,
+        },
+      }
+    }
+    return route.fulfill({ json: { code: 0, data: data[action] } })
+  })
+  const main = await view(page, '/gentest/carinfo')
+  const open = () => main.getByRole('button', { name: 'AI 助手' }).click()
+  await open()
+  const drawer = panel(page)
+  const button = (name: string) => drawer.getByRole('button', { name, exact: true })
+  const ask = async (text: string) => {
+    await drawer.getByLabel('向助手提问').fill(text)
+    await button('发送问题').click()
+  }
+  const total = async (n: number) => {
+    await expect(drawer.locator('.stats-heading strong')).toHaveText(String(n))
+  }
+  await total(12)
+  await ask('旅行车都有什么品牌')
+  await total(7)
+  await ask('星云的呢')
+  await total(2)
+  await ask('晴川的也算上')
+  await total(4)
+  expect(stats.at(-1)?.getAll('carBrand_LIKE')).toEqual(['星云', '晴川'])
+  await expect(drawer.locator('.conversation-filters')).toContainText('星云 或 晴川')
+  await button('全屏显示').click()
+  await expect(button('退出全屏')).toBeVisible()
+  await button('退出全屏').click()
+  await ask('换成星河')
+  await expect(drawer.locator('.conversation-filters')).toContainText('替换')
+  await total(2)
+  expect(stats.at(-1)?.getAll('carBrand_LIKE')).toEqual(['星河'])
+  expect(stats.at(-1)?.get('carType_LIKE')).toBe('旅行车')
+  expect(JSON.stringify(questions[3])).not.toMatch(/星云|晴川|旅行车|私有分组|row-token/)
+  await ask('这次不限品牌')
+  await total(7)
+  await expect(drawer.locator('.conversation-reply')).toContainText('已移除品牌')
+  await ask('撤销')
+  await total(2)
+  await button('重做').click()
+  await total(7)
+  await drawer.getByRole('button', { name: /对话记录/ }).click()
+  await expect(drawer.locator('.conversation-history li')).toHaveCount(6)
+  await drawer.locator('.conversation-history').getByText('晴川的也算上').click()
+  await total(4)
+  await expect(drawer.getByRole('button', { name: '重做' })).toBeVisible()
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 880 })
+    await expect.poll(() => drawer.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    if (process.env.OPSLI_SHOTS)
+      await page.screenshot({
+        path: process.env.OPSLI_SHOTS + '/' + info.project.name + '-conversation-' + width + '.png',
+        animations: 'disabled',
+      })
+  }
+  await drawer.getByText('表格', { exact: true }).click()
+  await button('移除品牌条件').click()
+  await total(7)
+  await expect(drawer.locator('.stats-line.stats-head')).toBeVisible()
+  await expect(button('重做')).toHaveCount(0)
+  expect(questions).toHaveLength(5)
+  await button('上一步').click()
+  await total(4)
+  await expect(drawer.locator('.stats-line.stats-head')).toBeVisible()
+  await expect(drawer.locator('.conversation-filters')).toContainText('星云 或 晴川')
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toMatch(
+    /晴川|旅行车|私有分组/,
+  )
+  try {
+    await ask('进一步分析这些车')
+    await expect.poll(() => questions.length).toBe(6)
+    tenantId = '43'
+    await page.evaluate(
+      (k) => window.dispatchEvent(new StorageEvent('storage', { key: k + '-changed' })),
+      key,
+    )
+    await expect(drawer).toHaveCount(0)
+  } finally {
+    release()
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open()
+  await total(9)
+  await expect(drawer).not.toContainText('旧租户迟到响应')
+  await expect(drawer.locator('.conversation-filters')).toHaveCount(0)
+  await expect(drawer.getByRole('button', { name: /对话记录/ })).toHaveCount(0)
+  expect(stats.at(-1)?.has('carBrand_LIKE')).toBe(false)
+  expect(stats.at(-1)?.has('carType_LIKE')).toBe(false)
+  expect(new Set(questions.map((q) => q.nonce)).size).toBe(6)
+  await ask('分析本月登记的车辆')
+  await expect(drawer).toHaveCount(0)
+  await expect(page.getByRole('alert')).toContainText('核对查询权限')
+  expect(questions).toHaveLength(7)
+  expect(questions[6].context).toMatchObject({ keys: [], editable: [] })
+})
+
+test('AI 助手交叉分析一次提问支持透视、指标明细、换轴与回退，手动配置不调用模型', async ({
+  page,
+}, info) => {
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, 'mock'),
+    'opsli-' + info.project.name + '-session',
+  )
+  const stats: URLSearchParams[] = []
+  const questions: unknown[] = []
+  const metrics = [
+    { id: 'count', label: '记录数' },
+    { id: 'sum.money', label: '金额合计' },
+  ]
+  await page.route('**/opsli-boot/**', async (route) => {
+    const url = new URL(route.request().url())
+    const action = url.pathname.split('/').pop()!
+    const p = url.searchParams,
+      field = p.get('statsGroup')
+    const data: Record<string, unknown> = {
+      unread: 0,
+      getInfo: { ...testUser, tenantId: '42', perms: ['gentest_user_select'] },
+      findMenuTree: [
+        ...testMenus,
+        { path: '/gentest/user', title: '示例用户', component: 'views/modules/gentest/user/index' },
+      ],
+      capabilities: { enabled: true, remote: true, version: 3 },
+      findPage: { total: 1, rows: [{ id: 'base', name: '原始名单' }] },
+      ask: {
+        intent: 'analyze',
+        plan: {
+          chart: 'pivot',
+          group: 'name',
+          column: 'birth',
+          columnGrain: 'month',
+          metric: 'count',
+          extraMetrics: ['sum.money'],
+          filters: { money_BEGIN: '10' },
+        },
+      },
+    }
+    if (action === 'ask') questions.push(route.request().postDataJSON())
+    if (action === 'findPage' && field) {
+      stats.push(p)
+      const detailKey = p.get('statsKey'),
+        column = p.get('statsColumn'),
+        second = p.get('statsColumnPage') === '2'
+      const amounts = second ? ['1', '24'] : ['2', '1200']
+      const summary = column && !detailKey
+      data.findPage = {
+        total: detailKey ? 2 : 3,
+        rows: detailKey ? [{ id: 'a', name: '可见明细' }] : [],
+        statistics: {
+          field,
+          grain: p.get('statsGrain'),
+          metric: p.get('statsMetric') || 'count',
+          metrics,
+          detailKey,
+          more: false,
+          groups: [{ key: 'row-token', value: field === 'birth' ? '2026-12' : '陈丽', count: 3 }],
+          pivot: summary
+            ? {
+                ids: ['count', 'sum.money'],
+                column,
+                columnGrain: p.get('statsColumnGrain'),
+                totals: ['3', '1224'],
+                columns: [
+                  {
+                    key: 'col-token',
+                    value: column === 'birth' ? (second ? '2026-11' : '2026-12') : '陈丽',
+                    totals: amounts,
+                  },
+                ],
+                moreColumns: !second,
+                rows: [{ totals: ['3', '1224'], cells: [amounts] }],
+              }
+            : null,
+        },
+      }
+    }
+    await route.fulfill({ json: { code: 0, data: data[action] } })
+  })
+  const main = await view(page, '/gentest/user'),
+    dialog = panel(page)
+  const button = (name: string) => dialog.getByRole('button', { name, exact: true })
+  const table = dialog.getByRole('region', { name: '透视表' })
+  await main.getByRole('button', { name: 'AI 助手' }).click()
+  await expect(dialog).toContainText('远程模型')
+  await dialog.getByLabel('向助手提问').fill('按姓名和生日月份交叉统计笔数与金额合计，只看金额至少十元的')
+  await button('发送问题').click()
+  await expect(table).toContainText('2026-12')
+  expect(stats.at(-1)?.get('statsExtra')).toBe('sum.money')
+  await expect(table.locator('tfoot')).toContainText('1,224')
+  if (process.env.OPSLI_SHOTS)
+    await page.screenshot({ path: process.env.OPSLI_SHOTS + '/pivot-' + info.project.name + '.png' })
+  await table.getByRole('button', { name: '1,200' }).click()
+  await expect(dialog).toContainText('可见明细')
+  expect(Object.fromEntries(stats.at(-1)!)).toMatchObject({
+    money_BEGIN: '10',
+    statsKey: 'row-token',
+    statsColumnKey: 'col-token',
+    statsMetric: 'sum.money',
+    statsColumn: 'birth',
+    statsColumnGrain: 'month',
+  })
+  expect(stats.at(-1)?.has('statsExtra')).toBe(false)
+  await button('返回统计').click()
+  await button('下一列页').click()
+  await expect(table).toContainText('2026-11')
+  await button('交换行列').click()
+  await expect(table).toContainText('2026-12')
+  expect(stats.at(-1)?.get('statsGroup')).toBe('birth')
+  expect(stats.at(-1)?.get('statsColumn')).toBe('name')
+  expect(stats.at(-1)?.has('statsCompare')).toBe(false)
+  await button('上一步').click()
+  await expect(table).toContainText('2026-12')
+  expect(stats.at(-1)?.get('statsGroup')).toBe('name')
+  expect(questions).toHaveLength(1)
+  expect(JSON.stringify(questions)).not.toMatch(/陈丽|row-token|原始名单/)
+  await page.keyboard.press('Escape')
+  await main.getByRole('button', { name: '智能统计' }).click()
+  await button('交叉分析与多指标').click()
+  await dialog.getByRole('checkbox', { name: '金额合计' }).check()
+  if (process.env.OPSLI_SHOTS)
+    await page.screenshot({ path: process.env.OPSLI_SHOTS + '/axes-' + info.project.name + '.png' })
+  await button('生成透视表').click()
+  await expect(table).toContainText('1,224')
+  expect(stats.at(-1)?.has('money_BEGIN')).toBe(false)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(table).toBeVisible()
+  expect(await table.evaluate((e) => e.getBoundingClientRect().right)).toBeLessThanOrEqual(390)
+  await button('返回普通统计').click()
+  await expect(table).toHaveCount(0)
+  expect(questions).toHaveLength(1)
 })

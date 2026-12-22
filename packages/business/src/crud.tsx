@@ -505,7 +505,9 @@ export function Crud({
     if (!persist(filterKey, next)) notify('浏览器存储不可用，筛选方案仅本次有效', true)
   }
   const [managing, manage] = useState(false)
-  const [statistics, showStatistics] = useState(false)
+  const [statistics, showStatistics] = useState<false | 'assistant' | 'statistics'>(false)
+  const sessionEpoch = useSession((s) => s.epoch)
+  const statisticsScope = JSON.stringify([scope, sessionEpoch, user?.switchTenantUserId, user?.perms])
   const [progress, showProgress] = useState('')
   function configure(next: typeof pref) {
     setPref(next)
@@ -1019,13 +1021,14 @@ export function Crud({
   const smartImport =
     r.excel && r.smartImport && !r.list && !r.ownerField && !preset.orgIdGroup && can('import')
   useEffect(() => {
+    if (!ai && statistics === 'assistant') showStatistics(false)
     if (!active || !smart) {
       showStatistics(false)
       convert(undefined)
       choosePlan(undefined)
       setUndo(undefined)
     }
-  }, [active, smart])
+  }, [active, smart, ai, statistics])
   const filterButton = (
     <button className="query-more pref-trigger" type="button" onClick={() => manage(true)}>
       <Bookmark size={14} />
@@ -1128,9 +1131,13 @@ export function Crud({
                   </Button>
                   <Button onClick={resetFilters}>重置</Button>
                   {ai && (
-                    <button className="query-more pref-trigger" type="button" onClick={() => convert('ai')}>
+                    <button
+                      className="query-more pref-trigger"
+                      type="button"
+                      onClick={() => showStatistics('assistant')}
+                    >
                       <Sparkles size={14} />
-                      AI 筛选
+                      AI 助手
                     </button>
                   )}
                   {smart && (
@@ -1139,7 +1146,11 @@ export function Crud({
                     </button>
                   )}
                   {smart && (
-                    <button className="query-more pref-trigger" type="button" onClick={() => showStatistics(true)}>
+                    <button
+                      className="query-more pref-trigger"
+                      type="button"
+                      onClick={() => showStatistics('statistics')}
+                    >
                       <ChartColumn size={14} />
                       智能统计
                     </button>
@@ -1426,13 +1437,24 @@ export function Crud({
           )}
         </ListPage>
       </div>
-      {active && statistics && smart && (
+      {active && statistics && smart && (statistics !== 'assistant' || ai) && (
         <ListStatistics
-          key={scope}
-          scope={scope}
+          key={JSON.stringify([statisticsScope, statistics, filter])}
+          scope={statisticsScope}
           path={k}
           params={params}
           dimensions={dimensions}
+          assistant={statistics === 'assistant'}
+          title={r.title}
+          editFilters={() => {
+            showStatistics(false)
+            convert('ai')
+          }}
+          applyFilters={(extra) => {
+            setUndo({ scope, values: filter, page })
+            applyPlan({ ...filter, ...extra })
+            showStatistics(false)
+          }}
           conditions={fs.filter((f) => filter[f.key] != null && filter[f.key] !== '')}
           shown={shown}
           close={() => showStatistics(false)}
