@@ -1754,6 +1754,14 @@
             content: "发布3.3.7",
             timestamp: "2026-12-21",
           },
+          {
+            content: "React 双前端统一 AI 助手，支持业务指标、趋势对比、推荐追问和明细下钻",
+            timestamp: "2026-12-21",
+          },
+          {
+            content: "版本 3.4.0",
+            timestamp: "2026-12-21",
+          },
         ];
         data.map((item, index) => {
           if (index === data.length - 1) {
