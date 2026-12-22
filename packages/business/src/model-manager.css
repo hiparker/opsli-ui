@@ -44,8 +44,8 @@
 .model-heading select {
   width: auto;
 }
-.model-heading span,
-.model-probe span {
+.model-heading > div > span,
+.model-probe > span {
   color: var(--sub);
   font-size: 13px;
 }
@@ -70,6 +70,12 @@
   padding-top: 16px;
   margin-top: 16px;
   border-top: 1px solid var(--line);
+}
+.model-manager .model-probe > button:not(:focus-visible) {
+  box-shadow: none;
+}
+.model-probe > span {
+  flex: 1 1 16em;
 }
 .model-stats {
   display: flex;

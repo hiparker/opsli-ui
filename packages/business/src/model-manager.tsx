@@ -4,6 +4,7 @@ import { BusinessError, call, gen } from '@opsli/api'
 import { cache, useSession } from '@opsli/core'
 import { State, useTask, useUI } from './ui'
 import { Link } from 'react-router-dom'
+import { isModelAddress, isLocalHttp } from './model-address'
 import { canManageAi, canSetGlobalAi } from './ai-menu'
 import './model-manager.css'
 
@@ -23,6 +24,8 @@ type Configuration = {
   globalEnabled?: boolean
   customReady?: boolean
   keyConfigured?: boolean
+  keyNeedsUpdate?: boolean
+  keyless?: boolean
   permitted?: boolean
 }
 type Probe = { model: string; elapsedMs: number; tokens: number | null }
@@ -30,7 +33,7 @@ type RecordRow = {
   time: string
   operator: string
   model: string
-  purpose: 'TEST' | 'DESIGN' | 'FILTER' | 'IMPORT'
+  purpose: 'TEST' | 'DESIGN' | 'FILTER' | 'ASSISTANT' | 'ANALYSIS' | 'IMPORT'
   outcome: string
   elapsedMs: number | null
   promptTokens: number | null
@@ -64,7 +67,14 @@ const results: Record<string, string> = {
 const format = (value?: number | null) => (value == null ? '未上报' : Number(value).toLocaleString('zh-CN'))
 const errorText = (e: unknown) => (e instanceof BusinessError ? e.message : '请求失败，请检查网络后重试')
 
-const purposes = { DESIGN: '业务设计', FILTER: 'AI 筛选', IMPORT: '智能导入', TEST: '连接测试' }
+const purposes = {
+  DESIGN: '业务设计',
+  FILTER: 'AI 筛选',
+  ANALYSIS: 'AI 数据分析',
+  ASSISTANT: 'AI 助手',
+  IMPORT: '智能导入',
+  TEST: '连接测试',
+}
 const states = { SUCCESS: '成功', FAILED: '失败', PENDING: '待回执' }
 type Summary = History['summary']
 type UsageGroup = { purpose: RecordRow['purpose']; summary: Summary }
@@ -109,6 +119,8 @@ function Management() {
   const custom = adding || !!config?.keyConfigured
   const url = address ?? config?.endpoint ?? ''
   const changedUrl = url.trim() !== (config?.endpoint ?? '')
+  const local = isLocalHttp(url)
+  const needsKey = !changedUrl && config?.keyNeedsUpdate
   const ready = custom ? config?.customReady : config?.configured
   const dirty =
     adding ||
@@ -135,10 +147,11 @@ function Management() {
   function save() {
     if (!current || !config || !dirty) return
     if (custom) {
-      if (!/^https:\/\/[^\s?#@]+$/i.test(url.trim()))
-        return warn('请填写允许的 HTTPS API 地址，不含凭据、参数或片段')
+      if (!isModelAddress(url))
+        return warn('请填写 HTTPS 服务地址，HTTP 仅限后端本机 localhost、127.0.0.1 或 [::1]')
       if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(current.model)) return warn('请核对模型名称')
-      if ((adding || changedUrl) && !secret) return warn('首次配置或更换地址时请填写 API Key')
+      if (needsKey && !secret) return warn('原密钥无法读取，请重新填写 API Key')
+      if (!local && (adding || changedUrl) && !secret) return warn('首次配置或更换地址时请填写 API Key')
       if (secret && !/^[!-~]{1,2048}$/.test(secret)) return warn('API Key 不能包含空格、换行或非英文字符')
     } else if (!config.models.includes(current.model)) return warn('请选择服务器允许的模型')
     if (
@@ -373,7 +386,10 @@ function Management() {
               </p>
             )}
             {custom && config.customReady && config.keyConfigured && !config.permitted && (
-              <p role="alert">原地址已停用，请更换地址和密钥</p>
+              <p role="alert">该服务地址未获授权，请核对 AI 全局设置和运维白名单</p>
+            )}
+            {custom && needsKey && !secret && (
+              <p role="alert">当前主密钥无法读取原 API Key，请重新填写并保存后再测试</p>
             )}
             {!custom && !config.configured && (
               <p role="status">请配置自定义服务，或由管理员在后端设置本机模型</p>
@@ -391,7 +407,7 @@ function Management() {
                       autoComplete="off"
                       type="url"
                       maxLength={512}
-                      placeholder="HTTPS 服务根地址、版本路径或完整对话接口"
+                      placeholder="服务根地址、版本路径或完整对话接口"
                       value={url}
                       onChange={(e) => {
                         setAddress(e.target.value)
@@ -419,9 +435,13 @@ function Management() {
                       maxLength={2048}
                       value={secret}
                       placeholder={
-                        config.keyConfigured && !changedUrl
-                          ? '已加密保存，留空保留原密钥'
-                          : '请输入服务密钥'
+                        needsKey
+                          ? '请重新输入 API Key'
+                          : config.keyConfigured && !changedUrl && !config.keyless
+                            ? '已加密保存，留空保留原密钥'
+                            : local
+                              ? '本机服务无需鉴权时可留空'
+                              : '请输入服务密钥'
                       }
                       onChange={(e) => {
                         setSecret(e.target.value)
@@ -482,7 +502,12 @@ function Management() {
               </label>
             </fieldset>
             {custom && (
-              <p>仅支持兼容 Chat Completions 的 HTTPS 服务。更换地址需重新输入密钥，建议先测试再启用</p>
+              <p>
+                支持兼容 Chat Completions 的 HTTPS 服务和后端本机 HTTP
+                {local
+                  ? '。本机指 OPSLI 后端所在机器，免鉴权服务可留空 API Key'
+                  : '。更换地址不会沿用原密钥'}
+              </p>
             )}
             <p>每日北京时间零点重置，连接测试和各项 AI 功能共用额度，失败也计入</p>
             <div className="model-probe">
@@ -499,7 +524,7 @@ function Management() {
                     !ready ||
                     config.globalEnabled === false ||
                     (custom
-                      ? !config.permitted || !config.keyConfigured
+                      ? needsKey || !config.permitted || !config.keyConfigured
                       : !config.models.includes(current.model)) ||
                     config.usedToday >= config.setting.dailyLimit
                   }
@@ -516,7 +541,9 @@ function Management() {
                     : config.usedToday >= config.setting.dailyLimit
                       ? '今日额度已用完'
                       : custom
-                        ? '向已保存的地址发送虚构设备需求，可能产生费用'
+                        ? needsKey
+                          ? '请重新保存 API Key'
+                          : '向已保存的地址发送虚构设备需求，可能产生费用'
                         : '使用固定的虚构需求，可在启用前测试'}
               </span>
             </div>

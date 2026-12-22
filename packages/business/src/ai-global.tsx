@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { BusinessError, call, gen } from '@opsli/api'
 import { cache, notify, useSession } from '@opsli/core'
 import { Link } from 'react-router-dom'
+import { isModelAddress } from './model-address'
 import { aiPath } from './ai-menu'
 import { State, useTask, useUI } from './ui'
 
@@ -66,9 +67,9 @@ export function AiGlobal({ onDirty }: { onDirty: (dirty: boolean) => void }) {
     if (
       !initialize &&
       form.allowlistEnabled &&
-      (endpoints.length > 32 || endpoints.some((v) => !/^https:\/\/[^\s?#@]+$/i.test(v)))
+      (endpoints.length > 32 || endpoints.some((v) => !isModelAddress(v)))
     )
-      return warn('最多填写 32 个 HTTPS 地址，每行一个，请去掉凭据、查询参数和片段')
+      return warn('每行一个 HTTPS 或后端本机 HTTP 地址，最多 32 个，不含凭据、查询参数或片段')
     void run(async () => {
       let message = form.enabled
         ? '保存全局设置？已启用的模型可接受新请求，实际调用可能计费'
@@ -80,7 +81,7 @@ export function AiGlobal({ onDirty }: { onDirty: (dirty: boolean) => void }) {
       } else if (!form.allowlistEnabled && original.allowlistEnabled) {
         message += policy?.restricted
           ? '。关闭白名单后，所有运维批准的地址都可使用'
-          : '。关闭白名单后，可使用符合安全要求的公网 HTTPS 地址'
+          : '。关闭后不再按此名单限制模型地址'
       }
       if (!(await confirm(message))) return
       try {
@@ -139,9 +140,7 @@ export function AiGlobal({ onDirty }: { onDirty: (dirty: boolean) => void }) {
           <span>{form.enabled ? '开启' : '关闭'}</span>
         </div>
       </div>
-      <p className="muted">
-        控制业务设计、AI 筛选、智能导入和连接测试。关闭后保留配置和记录
-      </p>
+      <p className="muted">控制业务设计、AI 助手、筛选与分析、智能导入和连接测试。关闭后保留配置和记录</p>
       <div className="ai-global-line">
         <strong>加密主密钥</strong>
         <span>{keyLabels[policy.keyState]}</span>
@@ -173,7 +172,7 @@ export function AiGlobal({ onDirty }: { onDirty: (dirty: boolean) => void }) {
         {form.allowlistEnabled
           ? '仅允许名单内的地址，关闭后保留已保存的名单'
           : '在「模型配置」中填写一次 API 地址即可'}
-        {policy.restricted ? '。运维设置的地址限制始终生效' : '。仅支持公网 HTTPS 域名'}
+        {policy.restricted ? '。运维设置的地址限制始终生效' : '。支持公网和内网 HTTPS、后端本机 HTTP'}
       </p>
       {form.allowlistEnabled && (
         <>
@@ -187,11 +186,12 @@ export function AiGlobal({ onDirty }: { onDirty: (dirty: boolean) => void }) {
             disabled={locked}
             value={form.addresses}
             aria-describedby="ai-address-help"
-            placeholder="每行一个可信的 HTTPS 服务地址"
+            placeholder="每行一个可信的模型服务地址"
             onChange={(e) => change({ ...form, addresses: e.target.value })}
           />
           <p className="muted" id="ai-address-help">
-            每行一个地址，最多 32 个。留空保存将停用所有自定义服务
+            每行一个地址，最多 32 个。HTTP 仅限后端本机的 localhost、127.0.0.1 或
+            [::1]。留空保存将停用所有自定义服务
           </p>
         </>
       )}
